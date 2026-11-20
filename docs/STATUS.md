@@ -12,7 +12,8 @@
 | M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
 | M3 | PASS | 41 functions (train 22, dev 4, heldout 15: cmp 10 sampled + libcsv 5) |
-| M4–M8 | not started | |
+| M4 | BLOCKED | gate + fixtures + resume all pass; G4 condition fails (MIN_GAIN cannot separate no_call/ignores_input); PR left open |
+| M5–M8 | not started | |
 
 ## Run reports
 
@@ -69,3 +70,9 @@ FORGE-Mini · M3 inventory · PASS
 - `make inventory`: data/functions.jsonl, 41 records, schema-valid; 15 pytest tests pass.
 - Counts: cjson 18 (16 train/2 dev), inih 4 (3/1), libyaml 4 (3/1), cmp 10 held-out (sampled from 65), libcsv 5 held-out.
 - Held-out sample frozen (config/heldout_sample.json, seed 2026112001).
+
+### 2026-11-20 — M4 gate: chain STOPPED
+FORGE-Mini · M4 gate · BLOCKED (Kirito's G4 condition)
+- `make test-gate`: 20/20 fixtures as expected (pytest), batch kill/resume OK, gate.jsonl schema-valid. 3 repeats, no flips.
+- MIN_GAIN cannot separate no_call/ignores_input from good (inih no_call 52 vs good 53; libyaml no_call ~940). G4 not adopted; gate.yaml stays CALIBRATE.
+- Resume: Kirito decides MIN_GAIN handling, then "continue the chain" → merge the M4 PR → M5.

@@ -34,7 +34,10 @@ inventory:
 test-py:
 	@test -x $(PY) || bash setup/python_env.sh
 	@$(PY) -m pytest -q tests
-test-gate: ; $(call TODO,M4)
+test-gate:
+	@test -x $(PY) || bash setup/python_env.sh
+	@$(PY) -m pytest -q tests/gate
+	@bash tests/gate/test_batch_resume.sh
 gen-smoke: ; $(call TODO,M5)
 dataset: ; $(call TODO,M6)
 test-eval: ; $(call TODO,M7)
