@@ -13,7 +13,7 @@ recipes=(
   "cjson|cJSON.c||cJSON.h"
   "inih|ini.c||ini.h"
   "libyaml|src/api.c src/dumper.c src/emitter.c src/loader.c src/parser.c src/reader.c src/scanner.c src/writer.c|-I/src/include -I/src/src -DYAML_VERSION_MAJOR=0 -DYAML_VERSION_MINOR=2 -DYAML_VERSION_PATCH=5 -DYAML_VERSION_STRING='\"0.2.5\"' -DYAML_DECLARE_STATIC|include/yaml.h"
-  "parson|parson.c||parson.h"
+  "cmp|cmp.c||cmp.h"
   "libcsv|libcsv.c||csv.h"
 )
 

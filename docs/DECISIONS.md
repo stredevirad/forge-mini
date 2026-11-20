@@ -112,3 +112,13 @@ I recorded harness URLs only and read none of their code.
 **Outcome:** none of the three passes (a) cleanly. The bitkey hit is the only thing against cmp. Whether one
 indirect harness counts as "a public fuzz harness" is Kirito's call, so the chain stays stopped.
 config/libs.yaml unchanged (parson still listed until a replacement is chosen).
+
+## G2 FINAL (Kirito, 2026-11-20): held-out = cmp + libcsv
+- **cmp accepted**, pinned at e564b7a06bd39e7ab2f19f9a616a3d268638a88d (MIT). parson is dropped. libcsv stays.
+- **Contamination note (low risk):** https://github.com/proto-at-block/bitkey/blob/HEAD/firmware/lib/msgpack/msgpack_fuzz.cc
+  fuzzes Bitkey's own msgpack layer, not cmp's API directly. Recorded as a low contamination risk for the write-up.
+- cmp is built with the M2 method (`cmp.c` only); seeds are generic (`empty`, `{}`, `a`, `\n`).
+  empty_cov = 0, stable over 3 repeats; whole-archive cross-check also 0.
+- **Held-out balance rule (Kirito):** M3 keeps every fuzzable libcsv function. cmp gets a random sample of fuzzable
+  functions under a fixed recorded seed: at most 25 functions, and no more than about 2× libcsv's count. The sample is
+  taken before any generation and is frozen afterwards (recorded below by M3).
