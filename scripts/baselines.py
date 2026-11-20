@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SB = str(ROOT / "tools" / "sandbox_run")
-LIBS = ["cjson", "inih", "libyaml", "parson", "libcsv"]
+LIBS = ["cjson", "inih", "libyaml", "cmp", "libcsv"]
 REPEATS = 3
 EMPTY = "#include <stddef.h>\n#include <stdint.h>\nint LLVMFuzzerTestOneInput(const uint8_t *d, size_t n){(void)d;(void)n;return 0;}\n"
 HF = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g", "-O1"]
