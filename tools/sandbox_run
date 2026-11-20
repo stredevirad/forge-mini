@@ -4,6 +4,7 @@
 # Usage: tools/sandbox_run --job <dir> [--timeout <sec>] [--env NAME=VALUE]... -- <command> [args...]
 #   --job      host directory bound read-write at /work (cwd inside). Required.
 #   --timeout  outer timeout in seconds (default 90 = build timeout; runs pass max_total_time+30).
+#   --ro-src   host directory bound READ-ONLY at /src (library builds only).
 #   --env      only ASAN_OPTIONS, UBSAN_OPTIONS, LSAN_OPTIONS, UBSAN_SYMBOLIZER_PATH may be set.
 #   FORGE_DEPS (env) overrides the /deps source (default ~/forge-mini/third_party/build).
 #   FORGE_SANDBOX_MEM / FORGE_SANDBOX_TASKS: limits (defaults 2G / 256). Used by tests only.
@@ -21,6 +22,7 @@ MEM="${FORGE_SANDBOX_MEM:-2G}"
 TASKS="${FORGE_SANDBOX_TASKS:-256}"
 T=90
 JOB=""
+SRC=""
 ENVS=()
 
 die() { echo "sandbox_run: $*" >&2; exit 125; }
@@ -29,6 +31,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --job) JOB="$2"; shift 2 ;;
     --timeout) T="$2"; shift 2 ;;
+    --ro-src) SRC="$2"; shift 2 ;;
     --env)
       case "${2%%=*}" in
         ASAN_OPTIONS|UBSAN_OPTIONS|LSAN_OPTIONS|UBSAN_SYMBOLIZER_PATH) ENVS+=(--setenv "${2%%=*}" "${2#*=}") ;;
@@ -46,6 +49,8 @@ command -v bwrap >/dev/null || die "bwrap not installed"
 [[ -x "$LLVM_BIN/clang" ]] || die "clang-$LLVM_N not found at $LLVM_BIN"
 mkdir -p "$DEPS"
 JOB="$(cd "$JOB" && pwd)"
+SRCBIND=()
+if [[ -n "$SRC" ]]; then [[ -d "$SRC" ]] || die "--ro-src dir missing"; SRCBIND=(--ro-bind "$(cd "$SRC" && pwd)" /src); fi
 
 # Minimal /etc: only what the toolchain/loader needs (none of it secret).
 ETC=()
@@ -65,6 +70,7 @@ BWRAP=(bwrap
   "${ETC[@]}"
   --proc /proc --dev /dev --tmpfs /tmp
   --ro-bind "$DEPS" /deps
+  "${SRCBIND[@]}"
   --bind "$JOB" /work --chdir /work
   --remount-ro /
   --)

@@ -18,8 +18,10 @@ define TODO
 endef
 test-sandbox:
 	@bash tests/sandbox/run_tests.sh
-libs: ; $(call TODO,M2)
-baselines: ; $(call TODO,M2)
+libs:
+	@bash scripts/fetch_libs.sh && bash scripts/build_libs.sh
+baselines:
+	@python3 scripts/baselines.py
 inventory: ; $(call TODO,M3)
 test-gate: ; $(call TODO,M4)
 gen-smoke: ; $(call TODO,M5)

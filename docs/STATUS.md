@@ -10,7 +10,8 @@
 |---|---|---|
 | M0 | PASS | PR squash-merged into main |
 | M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
-| M2–M8 | not started | |
+| M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
+| M3–M8 | not started | |
 
 ## Run reports
 
@@ -49,3 +50,10 @@ FORGE-Mini · M1 toolchain+sandbox · PASS
   host env absent, ASan heap overflow reported + symbolized.
 - E1 assumption verified (uninstrumented harness adds no edges). LSan works in bwrap. Details in DECISIONS.md.
 - Fixes during M1: root fs was a writable tmpfs → added `--remount-ro /`; test programs were optimised away at -O1 → volatile/-O0 (tests not weakened).
+
+### 2026-11-20 — M2 libraries + baselines
+FORGE-Mini · M2 libs+baselines · PASS
+- `make libs`: cjson, inih, libyaml, parson, libcsv fetched at pinned commits and built as instrumented archives in the sandbox.
+- `make baselines`: empty_cov 0 for all 5 libs, 3/3 repeats identical, 20000 execs each; data/baselines.json.
+- Clean clone: `make libs baselines` OK in 26 s.
+- `make test` 30/30 (sandbox_run gained --ro-src; sandbox tests re-run).
