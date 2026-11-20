@@ -1,11 +1,12 @@
-# G2: library set. Status: OPEN (Kirito confirms after A7). Commits pinned in M2.
+# G2: library set. Status: OPEN (Kirito confirms after A7). Defaults from MASTER Part G.
+# Commits pinned in M2 (2026-11-20) to each repo's default-branch HEAD at that time.
 status: OPEN
 training:
-  - {name: cjson,  repo: https://github.com/DaveGamble/cJSON.git, commit: OPEN}
-  - {name: inih,   repo: https://github.com/benhoyt/inih.git,      commit: OPEN}
-  - {name: libyaml, repo: https://github.com/yaml/libyaml.git,     commit: OPEN}
+  - {name: cjson,   repo: https://github.com/DaveGamble/cJSON.git, commit: 6d9f2443ab071f86e5d9b43025a40929ec41c46c}
+  - {name: inih,    repo: https://github.com/benhoyt/inih.git,      commit: 18d8e283993c752731d31176241f9da136454789}
+  - {name: libyaml, repo: https://github.com/yaml/libyaml.git,      commit: 90a56d4500aa1a1798514c5cb55c3ad4cb095f94}
 heldout:
-  - {name: parson, repo: https://github.com/kgabis/parson.git,     commit: OPEN}
-  - {name: libcsv, repo: https://github.com/rgamble/libcsv.git,    commit: OPEN}
-heldout_alternate:
+  - {name: parson,  repo: https://github.com/kgabis/parson.git,     commit: ec53fb6528b45811df9db0db22cab96a94a96a11}
+  - {name: libcsv,  repo: https://github.com/rgamble/libcsv.git,    commit: b1d5212831842ee5869d99bc208a21837e4037d5}
+heldout_alternate:   # not fetched unless Kirito swaps it in
   - {name: tinyexpr, repo: https://github.com/codeplea/tinyexpr.git, commit: OPEN}
