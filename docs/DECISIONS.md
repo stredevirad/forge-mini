@@ -242,3 +242,23 @@ Goal ≥ 80 train+dev functions. Libraries tried in Kirito's order, stopping onc
   teacher_ref (held-out) runs, gate batch (≤3 workers while a local server runs, Rule 16), per-library summary.
   `--dry-run` uses the local server and dev functions only (no held-out records in a dry run). With teacher.405b.yaml
   still OPEN, the real run refuses at preflight. API key is read from env var `FORGE_405B_KEY`, never from a file.
+
+## M6 dataset builder + training prep (2026-11-20)
+- **Dataset** (`forge/dataset.py`, `make dataset`): keeps gate passes of condition `teacher` only, refuses held-out functions
+  and eval conditions, dedups by sample_id (the same record in two files) and by whitespace-normalised SHA-256 of the harness,
+  rebuilds the prompt from the function record and skips the sample if its prompt SHA-256 no longer matches, and splits by
+  function split (train → train.jsonl, dev → val.jsonl; no fn_id in both).
+- **Stand-in data for the laptop:** the stand-in teacher ran once over all 108 train functions (1 sample each, T=0.8): 108 extracted,
+  34 built, 14 passed. With gen-smoke: train.jsonl 14, val.jsonl 4. Plumbing data only, never used beyond the smoke test.
+- **Train env** `.venv-train`: torch 2.5.1+cpu (from download.pytorch.org/whl/cpu), transformers 4.46.3, peft 0.13.2, accelerate 1.1.1,
+  numpy 1.26.4 (requirements-torch.txt + requirements-train.txt). Installed detached during M5 (forge-train-env).
+- **CPU smoke** (`make train-smoke`): Qwen/Qwen2.5-Coder-0.5B-Instruct @ ea3f2471 (all files verified: LFS SHA-256 / git-SHA-1),
+  plain LoRA r=8 on q/v (540672 trainable params), fp32, assistant-only loss, 20 examples (14 real, cycled), 20 steps in
+  187 s. Loss first 0.431 → last 0.355; mean of first 5 0.296 → last 5 0.222. All finite.
+- **GPU path** (`train/train_qlora.py` without `--cpu-smoke`): 4-bit NF4 QLoRA via bitsandbytes; on a machine without CUDA it raises
+  `NotImplementedError: requires GPU PC` (checked on the laptop). `base_model` stays OPEN (G3).
+- **GGUF export** (`train/export_gguf.sh`): peft merge → llama.cpp `convert_hf_to_gguf.py` (f16) → `llama-quantize Q4_K_M`. Works
+  with our pinned env even though llama.cpp lists newer pins (torch 2.11, transformers 4.57). Tested on the untuned 0.5B model and on
+  base + smoke adapter (both ~398 MB). Both load in llama-server and answer a chat request. Some 0.5B tensors fall back to q5_0/q8_0
+  (896 columns isn't divisible by 256); that's expected for this size.
+- Docs: `docs/PC_HANDOFF.md` (GPU PC checklist), `docs/SERVER_DAY.md` (405B day checklist).

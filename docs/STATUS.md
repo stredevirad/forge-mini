@@ -15,7 +15,8 @@
 | M4 | PASS | G4 decided (option A); thresholds frozen |
 | M3b | PASS | +lz4, zlib, miniz → 121 train+dev (train 108, dev 13); held-out 15 unchanged |
 | M5 | PASS | client + stand-in teacher + 405b_day.sh; gen-smoke 52/52 extracted, 4 pass (plumbing only) |
-| M6–M8 | not started | |
+| M6 | PASS | dataset builder, CPU LoRA smoke on 0.5B, GGUF export loads in llama-server |
+| M7–M8 | not started | |
 
 ## Run reports
 
@@ -89,3 +90,8 @@ FORGE-Mini · M5 client · PASS
 - gen-smoke (13 dev × 4): 52 extracted, 9 built, 4 passed (plumbing only). Kill at 16/52 + restart: 52 unique, no loss.
 - Mock-server tests 21/21. `405b_day.sh --dry-run` OK; real config refuses while OPEN.
 - ~12.6 tok/s per request (2 slots). miniz header fix (include_as miniz.h).
+
+### 2026-11-20 — M6 dataset + training prep
+FORGE-Mini · M6 dataset+train prep · PASS
+- `make dataset` on stand-in data: train 14 / val 4. `make train-smoke`: 20 steps, 187 s, loss finite and falling.
+- GGUF export: untuned 0.5B and merged smoke adapter both load in llama-server. GPU path fails loudly without CUDA.

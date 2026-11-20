@@ -1,6 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "forge-mini/train.schema.json",
-  "title": "train.jsonl record (stub; see docs/SPEC.md E4)",
-  "type": "object"
+  "title": "train.jsonl / val.jsonl record (SPEC E4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["messages", "fn_id", "lib", "sample_id", "prompt_version"],
+  "properties": {
+    "messages": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "prefixItems": [
+        {"type": "object", "required": ["role", "content"], "properties": {"role": {"const": "system"}, "content": {"type": "string", "minLength": 1}}, "additionalProperties": false},
+        {"type": "object", "required": ["role", "content"], "properties": {"role": {"const": "user"}, "content": {"type": "string", "minLength": 1}}, "additionalProperties": false},
+        {"type": "object", "required": ["role", "content"], "properties": {"role": {"const": "assistant"}, "content": {"type": "string", "pattern": "^```c\\n[\\s\\S]*\\n```$"}}, "additionalProperties": false}
+      ]
+    },
+    "fn_id": {"type": "string", "pattern": "^[a-z0-9_]+:[A-Za-z_][A-Za-z0-9_]*$"},
+    "lib": {"type": "string"},
+    "sample_id": {"type": "string"},
+    "prompt_version": {"type": "string"}
+  }
 }
