@@ -1,0 +1,5 @@
+# Local stand-in teacher (plumbing only; yields mean nothing). Built in M5.
+adapter: openai
+base_url: http://127.0.0.1:8080/v1
+model_id: OPEN   # set in M5 after download + SHA-256 check
+endpoint: local-llamacpp

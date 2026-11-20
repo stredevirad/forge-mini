@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "forge-mini/gen.schema.json",
+  "title": "gen.jsonl record (stub; see docs/SPEC.md E4)",
+  "type": "object"
+}

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# SPEC E2 sandbox. Implemented in M1 (needs bwrap + clang from A10).
+echo "tools/sandbox_run: not implemented until M1" >&2
+exit 2

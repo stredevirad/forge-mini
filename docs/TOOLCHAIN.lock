@@ -1,0 +1,6 @@
+# Filled in M1 after Kirito installs packages (A10). Exact version strings only.
+toolchain_id: OPEN
+clang: OPEN
+llvm: OPEN
+libfuzzer: OPEN
+bwrap: OPEN

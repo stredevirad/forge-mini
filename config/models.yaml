@@ -1,0 +1,12 @@
+# G3: student model. Status: OPEN. Candidates only; Kirito chooses.
+student:
+  status: OPEN
+  candidates:
+    - Qwen/Qwen2.5-Coder-1.5B-Instruct   # Apache-2.0
+    - Qwen/Qwen2.5-Coder-7B-Instruct     # Apache-2.0, needs Kirito's OK
+  avoid:
+    - Qwen/Qwen2.5-Coder-3B-Instruct     # non-Apache research licence
+sampling:   # SPEC E4 defaults; Kirito may change
+  base_seed: 1
+  teacher:     {samples_per_fn: 2, temperature: 0.7, top_p: 0.95, max_tokens: 1200}
+  eval:        {samples_per_fn: 1, temperature: 0.0, top_p: 1.0,  max_tokens: 1200}  # teacher_ref, untuned, fewshot, tuned

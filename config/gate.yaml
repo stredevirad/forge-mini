@@ -1,0 +1,12 @@
+# SPEC E3 defaults. Status: CALIBRATE (G4) until Kirito confirms after M4.
+status: CALIBRATE
+N_RUN: 20000
+MIN_EXECS: 1000
+MIN_GAIN: 10
+input_sensitivity_check: true   # G5: OPEN (default ON, Kirito may veto)
+max_len: 4096
+per_input_timeout_s: 5
+rss_limit_mb: 1536
+max_total_time_s: 180
+build_timeout_s: 60
+worker_mem: 2G

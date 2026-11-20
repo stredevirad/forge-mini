@@ -1,0 +1,29 @@
+# Rule 14: never commit large or generated files
+third_party/
+models/
+data/
+runs/
+corpus/generated/
+*.gguf
+*.safetensors
+*.bin
+*.o
+*.a
+*.so
+/h
+build/
+crash-*
+leak-*
+timeout-*
+oom-*
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# secrets never live in the repo
+secrets.env
+*.env
+!.env.example
