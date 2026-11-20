@@ -1,0 +1,11 @@
+# G1: 405B API details. Status: OPEN until the operator answers A1.
+status: OPEN
+adapter: openai          # pluggable; switch if the API is not OpenAI-style
+base_url: OPEN
+auth: OPEN               # never put a secret here
+model_id: OPEN
+context_length: OPEN
+rate_limit: OPEN
+batch_jobs_allowed: OPEN
+access_ends: OPEN
+endpoint: 405b
