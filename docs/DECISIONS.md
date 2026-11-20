@@ -61,3 +61,31 @@ Allows a C++ rewrite without changing anything else.
 - **Held-out handling (Rule 5):** for parson and libcsv I only listed file names to write the build recipe
   (`parson.c`/`parson.h`, `libcsv.c`/`csv.h`). No held-out source was opened. Seeds are generic only.
 - **In-repo fuzzers:** cJSON and inih ship `fuzzing/` directories. Not used (G8 = OFF); seeds are hand-written.
+
+## Kirito decisions (2026-11-20, chain M3–M7)
+- **G4:** adopt the agent's calibrated N_RUN / MIN_EXECS / MIN_GAIN in M4 if every fixture gets its expected
+  verdict. Calibrate on fixture results only, before any model harness is gated; frozen afterwards.
+  MIN_GAIN must still separate no_call.c and ignores_input.c from good.c (empty_cov = 0), otherwise stop.
+- **G5:** check 3(c) input-sensitivity stays ON. (Closes P-001.)
+- **Models:** M5 stand-in teacher = Qwen2.5-Coder-1.5B-Instruct GGUF; M6 CPU smoke = Qwen2.5-Coder-0.5B-Instruct. No 7B.
+- **G2 / A7:** search GitHub for public harnesses for parson and libcsv; if one has them, swap it for tinyexpr.
+- **16:12 root activity:** confirmed by Kirito as his own run of system_packages.sh.
+
+## A7 result (2026-11-20) — G2 BLOCKED
+GitHub code search (`gh api search/code`, queries `LLVMFuzzerTestOneInput` + parson / json_parse_string /
+libcsv / "csv_parse csv_init" / tinyexpr / te_interp):
+- **parson: public harnesses exist.** `kgabis/parson` PR #214 (open, unmerged, "Add ClusterFuzzLite
+  integration") adds `.clusterfuzzlite/fuzzer.c`, an OSS-Fuzz-gen LLM-generated harness listed in Google's
+  OSS-Fuzz blog post "Introducing LLM-based harness synthesis for unfuzzed projects" (42% coverage). Also
+  indirect harnesses that fuzz parson via other projects (e.g. clib `fuzz_manifest`, riboseinc/retrace).
+- **tinyexpr (the named alternate): public harnesses exist too.** `codeplea/tinyexpr` PR #114 (closed,
+  unmerged) adds `.clusterfuzzlite/fuzzer.c`, and the same Google blog post prints a tinyexpr harness inline
+  ("Example 2"). It is no cleaner than parson and arguably more exposed (it's in a widely mirrored blog).
+- **libcsv: no public harness found** (1 unrelated hit; the csv_parse/csv_init query had 0 hits).
+- None of the three has an `oss-fuzz/projects/<name>` directory; the pinned parson/libcsv checkouts contain no
+  `LLVMFuzzerTestOneInput`.
+Consequence: Kirito's rule ("replace with tinyexpr") would swap one contaminated library for another.
+Choosing a different held-out library is a Part G decision, so the chain stopped before M3.
+libcsv is confirmed as held-out. The second held-out slot is OPEN.
+Exposure note: while checking hits I saw only the blog's table rows and the line `#include "tinyexpr.h"`.
+I didn't read any harness body, and the hits contained no instructions aimed at the agent.

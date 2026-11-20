@@ -11,7 +11,8 @@
 | M0 | PASS | PR squash-merged into main |
 | M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
-| M3–M8 | not started | |
+| M3 | BLOCKED | G2: parson and tinyexpr both have public harnesses (A7); chain stopped before M3 |
+| M4–M8 | not started | |
 
 ## Run reports
 
@@ -57,3 +58,7 @@ FORGE-Mini · M2 libs+baselines · PASS
 - `make baselines`: empty_cov 0 for all 5 libs, 3/3 repeats identical, 20000 execs each; data/baselines.json.
 - Clean clone: `make libs baselines` OK in 26 s.
 - `make test` 30/30 (sandbox_run gained --ro-src; sandbox tests re-run).
+
+### 2026-11-20 — chain M3–M7: BLOCKED before M3
+- A7 search: parson has public harnesses (parson PR #214, OSS-Fuzz-gen); tinyexpr too (PR #114 + inline in the OSS-Fuzz blog); libcsv clean.
+- G2 replacement is Kirito's decision. Nothing past this point started. Resume: "continue the chain" once G2 is decided.
