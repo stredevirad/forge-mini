@@ -1,0 +1,70 @@
+"""M6 dataset builder tests on synthetic stand-in data."""
+import json
+from pathlib import Path
+
+import pytest
+
+from forge import dataset
+from forge.prompts import PROMPT_VERSION, build_messages, prompt_sha256
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def fn(fn_id, split):
+    lib, name = fn_id.split(":")
+    return {"fn_id": fn_id, "lib": lib, "lib_commit": "0" * 40, "split": split, "name": name,
+            "signature": f"int {name}(const char *s)", "header": f"{lib}.h", "header_excerpt": f"int {name}(const char *s);",
+            "fuzzable_reason": "c_string", "needs_nul_termination": True}
+
+
+FNS = [fn("a:f1", "train"), fn("a:f2", "train"), fn("a:f3", "dev"), fn("h:g1", "heldout")]
+CODE = "int LLVMFuzzerTestOneInput(const unsigned char *d, unsigned long n) {\n  return 0;\n}\n"
+
+
+def gen(sid, fn_id, code=CODE, cond="teacher", fns=FNS):
+    f = next(x for x in fns if x["fn_id"] == fn_id)
+    return {"sample_id": sid, "fn_id": fn_id, "condition": cond, "prompt_version": PROMPT_VERSION,
+            "prompt_sha256": prompt_sha256(build_messages(f)), "harness_code": code}
+
+
+def gate(sid, v="pass"):
+    return {"sample_id": sid, "verdict": v}
+
+
+def test_build_rules():
+    g = [gen("s1", "a:f1"),
+         gen("s2", "a:f1", code=CODE.replace("  return", "    return")),    # whitespace-only duplicate
+         gen("s3", "a:f2", code=CODE + "/* other */\n"),
+         gen("s4", "a:f2"),                                                 # gate fail
+         gen("s5", "a:f3", code=CODE + "// dev\n"),
+         gen("s6", "h:g1", cond="teacher_ref"),                             # held-out: never kept
+         gen("s7", "a:f2", code=CODE + "// ungated\n")]
+    q = [gate("s1"), gate("s2"), gate("s3"), gate("s4", "fail"), gate("s5"), gate("s6")]
+    train, val, st = dataset.build(g, q, FNS)
+    assert [e["sample_id"] for e in train] == ["s1", "s3"]
+    assert [e["sample_id"] for e in val] == ["s5"]
+    assert st["duplicate"] == 1 and st["gate_fail"] == 1 and st["excluded_heldout_or_eval"] == 1 and st["not_gated"] == 1
+    dataset.validate(train + val)
+    msgs = train[0]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant"]
+    assert msgs[2]["content"].startswith("```c\n") and msgs[2]["content"].endswith("\n```")
+
+
+def test_prompt_mismatch_skipped():
+    g = [dict(gen("s1", "a:f1"), prompt_sha256="0" * 64)]
+    train, val, st = dataset.build(g, [gate("s1")], FNS)
+    assert not train and st["prompt_mismatch"] == 1
+
+
+def test_deterministic():
+    g = [gen(f"s{i}", "a:f1", code=CODE + f"// {i % 3}\n") for i in range(9)]
+    q = [gate(f"s{i}") for i in range(9)]
+    a = dataset.build(g, q, FNS)[0]
+    b = dataset.build(list(reversed(g)), q, FNS)[0]
+    assert [e["sample_id"] for e in a] == [e["sample_id"] for e in b] and len(a) == 3
+
+
+def test_same_sample_in_two_files_counted_once():
+    g = [gen("s1", "a:f1"), gen("s1", "a:f1")]
+    train, val, st = dataset.build(g, [gate("s1")], FNS)
+    assert len(train) == 1 and st["gen"] == 1 and st["duplicate_sample_id"] == 1

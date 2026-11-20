@@ -1,1 +1,35 @@
-# QLoRA config — written in M6 for the GPU PC.
+# QLoRA fine-tuning config for the GPU PC (REQUIRES GPU — not run on the laptop). See docs/PC_HANDOFF.md.
+base_model: OPEN            # G3: Qwen/Qwen2.5-Coder-1.5B-Instruct or Qwen/Qwen2.5-Coder-7B-Instruct (Kirito decides)
+quantization:               # bitsandbytes 4-bit (GPU only)
+  load_in_4bit: true
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_use_double_quant: true
+  bnb_4bit_compute_dtype: bfloat16
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+training:
+  max_seq_len: 2048
+  epochs: 3
+  learning_rate: 2.0e-4
+  lr_scheduler: cosine
+  warmup_ratio: 0.03
+  per_device_batch_size: 4
+  grad_accum: 4
+  seed: 1
+  eval_every_steps: 50
+  save_every_steps: 100
+  loss_on: assistant_only   # prompt tokens are masked (-100)
+
+# Laptop CPU smoke path (`--cpu-smoke`): plain LoRA, fp32, no quantization, tiny run. Proves format + loop only.
+cpu_smoke:
+  base_model: models/Qwen2.5-Coder-0.5B-Instruct   # Kirito 2026-11-20
+  examples: 20
+  max_steps: 20
+  max_seq_len: 1024
+  learning_rate: 2.0e-4
+  lora: {r: 8, alpha: 16, dropout: 0.0, target_modules: [q_proj, v_proj]}
+  time_limit_min: 30
+  threads: 8

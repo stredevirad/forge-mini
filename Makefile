@@ -1,6 +1,6 @@
 # FORGE-Mini. Targets not yet implemented fail loudly with the milestone that adds them.
 SHELL := /bin/bash
-.PHONY: check-env test test-secret-scan test-py venv hooks test-sandbox libs baselines inventory test-gate gen-smoke dataset test-eval baselines-run
+.PHONY: check-env test test-secret-scan test-py venv hooks train-smoke export-smoke test-sandbox libs baselines inventory test-gate gen-smoke dataset test-eval baselines-run
 
 check-env:
 	@bash scripts/check_env.sh
@@ -40,6 +40,19 @@ test-gate:
 	@bash tests/gate/test_batch_resume.sh
 gen-smoke:
 	@bash scripts/gen_smoke.sh
-dataset: ; $(call TODO,M6)
+# Stand-in data on the laptop; on the 405B day override: make dataset DATASET_RUNS="data/405b"
+DATASET_RUNS ?= runs/standin_train runs/gen_smoke
+DATASET_OUT ?= data/dataset
+dataset:
+	@test -x $(PY) || bash setup/python_env.sh
+	@$(PY) -m forge.dataset $(foreach d,$(DATASET_RUNS),$(foreach f,$(wildcard $(d)/gen*.jsonl),--gen $(f))) \
+	   $(foreach d,$(DATASET_RUNS),$(foreach f,$(wildcard $(d)/gate*.jsonl),--gate $(f))) --out-dir $(DATASET_OUT)
+
+train-smoke:
+	@test -x .venv-train/bin/python || bash setup/train_env.sh
+	@.venv-train/bin/python train/train_qlora.py --cpu-smoke --train $(DATASET_OUT)/train.jsonl --out runs/train/cpu_smoke
+
+export-smoke:
+	@bash train/export_gguf.sh --base models/Qwen2.5-Coder-0.5B-Instruct --adapter runs/train/cpu_smoke/adapter --out runs/export/qwen2.5-coder-0.5b-smoke-lora-q4_k_m.gguf
 test-eval: ; $(call TODO,M7)
 baselines-run: ; $(call TODO,M8)
