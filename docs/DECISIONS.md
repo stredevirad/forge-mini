@@ -89,3 +89,26 @@ Choosing a different held-out library is a Part G decision, so the chain stopped
 libcsv is confirmed as held-out. The second held-out slot is OPEN.
 Exposure note: while checking hits I saw only the blog's table rows and the line `#include "tinyexpr.h"`.
 I didn't read any harness body, and the hits contained no instructions aimed at the agent.
+
+## G2 replacement search (2026-11-20) — Kirito: drop parson, keep libcsv; try tomlc17 → cmp → tinycbor
+Tests: (a) no public harness (A7 code search + OSS-Fuzz project + in-repo fuzz/afl dir + harness PRs),
+(b) sandbox instrumented build, (c) ≥8 fuzzable public functions, (d) research-use licence.
+I recorded harness URLs only and read none of their code.
+- **tomlc17 (cktan/tomlc17, MIT): REJECTED, fails (a).** Public libFuzzer harnesses: wisnurafi/kala
+  `harness/libfuzzer/tomlc17_fuzzer.cpp`, joszamama/parsarium `projects/toml/c/tomlc17/harness.c` (+ manifest).
+  No OSS-Fuzz project, no in-repo fuzz dir, no fuzz PRs. b–d not run.
+- **cmp (camgunz/cmp, MIT): BORDERLINE on (a); passes b, c, d.**
+  - (a) No OSS-Fuzz project, no in-repo fuzz/afl dir, no fuzz PRs, and 0 hits for
+    `cmp_init cmp_read_object` or `cmp.h camgunz`. One hit for `LLVMFuzzerTestOneInput cmp_ctx_t`:
+    https://github.com/proto-at-block/bitkey/blob/HEAD/firmware/lib/msgpack/msgpack_fuzz.cc, a harness in
+    Bitkey's firmware msgpack layer that uses cmp's context type. It's indirect, but it's a public harness touching cmp.
+  - (b) Builds as an instrumented archive in the sandbox from `cmp.c` alone (700K), commit e564b7a06bd3.
+  - (c) Mechanical header count: 169 public `cmp_*` declarations, 95 of them reader-fed
+    (`cmp_read_*`/`cmp_skip*`/`cmp_object_*` via the `cmp_init` reader callback).
+  - (d) MIT.
+- **tinycbor (intel/tinycbor, MIT): REJECTED, fails (a).** Open PR #350 "Add fuzzers for OSS-Fuzz", plus
+  500+ public harness hits (e.g. Anmol-Ghadia/FLARE `harnesses/tinycbor/...`, jokeez/hackme
+  `tinycbor_libfuzzer.c`). No OSS-Fuzz project; no in-repo fuzz dir.
+**Outcome:** none of the three passes (a) cleanly. The bitkey hit is the only thing against cmp. Whether one
+indirect harness counts as "a public fuzz harness" is Kirito's call, so the chain stays stopped.
+config/libs.yaml unchanged (parson still listed until a replacement is chosen).

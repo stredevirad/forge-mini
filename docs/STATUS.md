@@ -62,3 +62,4 @@ FORGE-Mini · M2 libs+baselines · PASS
 ### 2026-11-20 — chain M3–M7: BLOCKED before M3
 - A7 search: parson has public harnesses (parson PR #214, OSS-Fuzz-gen); tinyexpr too (PR #114 + inline in the OSS-Fuzz blog); libcsv clean.
 - G2 replacement is Kirito's decision. Nothing past this point started. Resume: "continue the chain" once G2 is decided.
+- G2 replacement search: tomlc17 ✗ (public harnesses), tinycbor ✗ (PR #350 + 500+ harnesses), cmp borderline (1 indirect harness in bitkey firmware; passes b/c/d). Waiting on Kirito.
