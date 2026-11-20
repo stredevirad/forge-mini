@@ -26,3 +26,9 @@ Needs Kirito: A5; mmap_rnd_bits=32 (needs ≤30); agent runs as root; A2/A3 not 
 Warnings: `gh` already logged in as another account with a token of unknown scope — not used
 PR: local commit only
 Next suggested: M1 (do not start it)
+
+### 2026-11-20 16:2x — M0 follow-up (Kirito's one-off root authorisation)
+- Step 1: repo_url written; `gh repo view` works (ADMIN). Repo is PUBLIC and EMPTY (no README/main) — contradicts "private, has a README". Step 4 held; nothing pushed.
+- Step 2: vm.mmap_rnd_bits=28 applied (/etc/sysctl.d/99-asan.conf; systemd is PID 1, wsl.conf untouched).
+- Step 3: system_packages.sh rc=0; everything was already installed. Versions in docs/TOOLCHAIN.lock.
+- Blocked at step 4 pending Kirito.

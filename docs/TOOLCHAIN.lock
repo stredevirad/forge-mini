@@ -1,6 +1,13 @@
-# Filled in M1 after Kirito installs packages (A10). Exact version strings only.
-toolchain_id: OPEN
-clang: OPEN
-llvm: OPEN
-libfuzzer: OPEN
-bwrap: OPEN
+# Exact toolchain versions (SPEC E1). Recorded 2026-11-20 after setup/system_packages.sh.
+# Every gate result prints toolchain_id.
+toolchain_id: clang-23.1.6+5b10d2d74929-deb12-20261116
+llvm_major: 23
+clang-23: 1:23.1.6~++20261116013755+5b10d2d74929-1~exp1~20261116133808.100
+lld-23: 1:23.1.6~++20261116013755+5b10d2d74929-1~exp1~20261116133808.100
+llvm-23: 1:23.1.6~++20261116013755+5b10d2d74929-1~exp1~20261116133808.100
+libclang-rt-23-dev: 1:23.1.6~++20261116013755+5b10d2d74929-1~exp1~20261116133808.100
+libfuzzer-23-dev: 1:23.1.6~++20261116013755+5b10d2d74929-1~exp1~20261116133808.100
+llvm-symbolizer: /usr/lib/llvm-23/bin/llvm-symbolizer
+bubblewrap: 0.8.0-2+deb12u1
+gh: 2.23.0+dfsg1-1
+source: apt.llvm.org (llvm-toolchain-bookworm-23), Debian 12 bookworm
