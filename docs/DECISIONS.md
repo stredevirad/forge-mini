@@ -262,3 +262,17 @@ Goal ≥ 80 train+dev functions. Libraries tried in Kirito's order, stopping onc
   base + smoke adapter (both ~398 MB). Both load in llama-server and answer a chat request. Some 0.5B tensors fall back to q5_0/q8_0
   (896 columns isn't divisible by 256); that's expected for this size.
 - Docs: `docs/PC_HANDOFF.md` (GPU PC checklist), `docs/SERVER_DAY.md` (405B day checklist).
+
+## M7 evaluation scripts (2026-11-20)
+- `forge/wilson.py`: Wilson score interval (z = 1.959963984540054). Tests check reference values (14/40 → 0.2213–0.5049,
+  0/10 → 0–0.2775, 10/10 → 0.7225–1, 1/15, 7/15) and agree to 1e-9 with an independent root-finding solution of
+  (p − p̂)² = z²p(1−p)/n.
+- `forge/evaluate.py metrics`: per condition over **held-out functions only** (unless `--all-splits`): working-harness rate =
+  functions with ≥1 passing harness / functions attempted (+ Wilson CI and raw counts), compile rate = built / harnesses,
+  mean edge gain over built harnesses, and a count of ungated samples (never silently dropped).
+- `forge/evaluate.py campaign`: every passing harness × R runs × T s (default 3 × 300 s), seed = run index + 1, sandboxed
+  build + run, resumable by (sample_id, run), records machine_id; summary = mean and min–max final cov per condition.
+  The real campaign runs after training, with every condition on the same machine (SPEC E6).
+- `forge/report.py`: markdown table (with the pilot-study claim note) and the hand-review sheet (10 per condition, seed 1,
+  deterministic regardless of input order). See docs/REVIEW_SHEET.md.
+- CLI demo on stand-in teacher data (`--all-splits`; not an eval): 16/121 functions, compile 43/160. Plumbing only.
