@@ -9,7 +9,8 @@
 | M | State | Notes |
 |---|---|---|
 | M0 | PASS | PR squash-merged into main |
-| M1–M8 | not started | |
+| M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
+| M2–M8 | not started | |
 
 ## Run reports
 
@@ -39,3 +40,12 @@ FORGE-Mini · M0 bootstrap · PASS
 - m0-bootstrap rebased onto origin/main; README conflict resolved (Kirito's text first, agent's below).
 - `make test` 16/16; `make check-env` OK; branch pushed, PR opened, squash-merged per Kirito's standing permission.
 - Unexplained root activity 16:12–16:14 (99-asan.conf created, system_packages.sh sequence in apt history) reported to Kirito.
+
+### 2026-11-20 — M1 toolchain + sandbox
+FORGE-Mini · M1 toolchain+sandbox · PASS
+- Toolchain present (clang 23.1.6, bwrap 0.8.0); versions in docs/TOOLCHAIN.lock. Nothing installed in M1.
+- `make test-sandbox` 14/14: network blocked, writes outside /work fail, $HOME, /mnt/c, /mnt/d and gh/secret paths unreadable,
+  4 GiB touch OOM-killed by memcg at 2 GiB (no swap), fork bomb stops at 252 children, sleep 999 killed at 3 s,
+  host env absent, ASan heap overflow reported + symbolized.
+- E1 assumption verified (uninstrumented harness adds no edges). LSan works in bwrap. Details in DECISIONS.md.
+- Fixes during M1: root fs was a writable tmpfs → added `--remount-ro /`; test programs were optimised away at -O1 → volatile/-O0 (tests not weakened).

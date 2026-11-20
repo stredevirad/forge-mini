@@ -1,4 +1,80 @@
 #!/usr/bin/env bash
-# SPEC E2 sandbox. Implemented in M1 (needs bwrap + clang from A10).
-echo "tools/sandbox_run: not implemented until M1" >&2
-exit 2
+# tools/sandbox_run — SPEC E2 sandbox: systemd user scope (mem/tasks/cpu) + timeout + bubblewrap.
+#
+# Usage: tools/sandbox_run --job <dir> [--timeout <sec>] [--env NAME=VALUE]... -- <command> [args...]
+#   --job      host directory bound read-write at /work (cwd inside). Required.
+#   --timeout  outer timeout in seconds (default 90 = build timeout; runs pass max_total_time+30).
+#   --env      only ASAN_OPTIONS, UBSAN_OPTIONS, LSAN_OPTIONS, UBSAN_SYMBOLIZER_PATH may be set.
+#   FORGE_DEPS (env) overrides the /deps source (default ~/forge-mini/third_party/build).
+#   FORGE_SANDBOX_MEM / FORGE_SANDBOX_TASKS: limits (defaults 2G / 256). Used by tests only.
+#
+# Exit status: the command's status; 124/137 = outer timeout; 125 = sandbox setup error.
+# Inside: no network, no home, no /mnt/*, cleared env, uid 65534, all caps dropped,
+# root fs read-only; only /work writable (plus a private, ephemeral tmpfs /tmp).
+set -euo pipefail
+
+LLVM_N="${FORGE_LLVM_N:-23}"
+LLVM_BIN="/usr/lib/llvm-$LLVM_N/bin"
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+DEPS="${FORGE_DEPS:-$ROOT/third_party/build}"
+MEM="${FORGE_SANDBOX_MEM:-2G}"
+TASKS="${FORGE_SANDBOX_TASKS:-256}"
+T=90
+JOB=""
+ENVS=()
+
+die() { echo "sandbox_run: $*" >&2; exit 125; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --job) JOB="$2"; shift 2 ;;
+    --timeout) T="$2"; shift 2 ;;
+    --env)
+      case "${2%%=*}" in
+        ASAN_OPTIONS|UBSAN_OPTIONS|LSAN_OPTIONS|UBSAN_SYMBOLIZER_PATH) ENVS+=(--setenv "${2%%=*}" "${2#*=}") ;;
+        *) die "env var not allowed: ${2%%=*}" ;;
+      esac
+      shift 2 ;;
+    --) shift; break ;;
+    *) die "unknown option: $1" ;;
+  esac
+done
+[[ $# -gt 0 ]] || die "no command given"
+[[ -n "$JOB" && -d "$JOB" ]] || die "--job <existing dir> required"
+[[ "$T" =~ ^[0-9]+$ ]] || die "--timeout must be integer seconds"
+command -v bwrap >/dev/null || die "bwrap not installed"
+[[ -x "$LLVM_BIN/clang" ]] || die "clang-$LLVM_N not found at $LLVM_BIN"
+mkdir -p "$DEPS"
+JOB="$(cd "$JOB" && pwd)"
+
+# Minimal /etc: only what the toolchain/loader needs (none of it secret).
+ETC=()
+for f in /etc/ld.so.cache /etc/ld.so.conf /etc/alternatives; do
+  [[ -e "$f" ]] && ETC+=(--ro-bind "$f" "$f")
+done
+
+BWRAP=(bwrap
+  --unshare-all --unshare-user --uid 65534 --gid 65534 --cap-drop ALL
+  --die-with-parent --new-session --clearenv
+  --setenv PATH "$LLVM_BIN:/usr/bin"
+  --setenv HOME /work
+  --setenv ASAN_SYMBOLIZER_PATH "$LLVM_BIN/llvm-symbolizer"
+  "${ENVS[@]}"
+  --ro-bind /usr /usr
+  --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin
+  "${ETC[@]}"
+  --proc /proc --dev /dev --tmpfs /tmp
+  --ro-bind "$DEPS" /deps
+  --bind "$JOB" /work --chdir /work
+  --remount-ro /
+  --)
+
+if systemd-run --user --scope -q -- true >/dev/null 2>&1; then
+  exec systemd-run --user --scope -q \
+    -p MemoryMax="$MEM" -p MemorySwapMax=0 -p TasksMax="$TASKS" -p CPUQuota=200% -- \
+    timeout --kill-after=5s "$T" "${BWRAP[@]}" "$@"
+else
+  # Documented downgrade (SPEC E2): no cgroup limits available.
+  echo "sandbox_run: WARNING systemd-run --user unavailable; using prlimit fallback" >&2
+  exec prlimit --nproc="$TASKS" --cpu="$T" -- timeout --kill-after=5s "$T" "${BWRAP[@]}" "$@"
+fi

@@ -11,12 +11,13 @@ hooks:
 test-secret-scan:
 	@bash tests/secret_scan/test_secret_scan.sh
 
-test: test-secret-scan
+test: test-secret-scan test-sandbox
 
 define TODO
 	@echo "make $@: not implemented until $(1) (see MASTER.md Part H)" >&2; exit 2
 endef
-test-sandbox: ; $(call TODO,M1)
+test-sandbox:
+	@bash tests/sandbox/run_tests.sh
 libs: ; $(call TODO,M2)
 baselines: ; $(call TODO,M2)
 inventory: ; $(call TODO,M3)
