@@ -1,2 +1,83 @@
 #!/usr/bin/env bash
-echo "scripts/405b_day.sh: not implemented until M5; config/teacher.405b.yaml is OPEN" >&2; exit 2
+# 405B day: preflight -> resumable teacher run (train+dev) + teacher_ref run (held-out, evaluation) -> gate -> summary.
+#   scripts/405b_day.sh [--config config/teacher.405b.yaml] [--jobs N] [--dry-run]
+# --dry-run: uses config/teacher.local.yaml unless --config is given; 3 dev functions x 1 sample for `teacher` and
+#            2 dev functions for the `teacher_ref` code path (NO held-out records are sent in a dry run);
+#            outputs go to runs/405b_dryrun/ instead of data/405b/.
+# Resumable: rerunning skips sample_ids already in the output files (client and gate).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+PY="$ROOT/.venv/bin/python"
+CONFIG=""; JOBS=""; DRY=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config) CONFIG="$2"; shift 2 ;;
+    --jobs) JOBS="$2"; shift 2 ;;
+    --dry-run) DRY=1; shift ;;
+    *) echo "unknown arg $1" >&2; exit 2 ;;
+  esac
+done
+if [[ -z "$CONFIG" ]]; then CONFIG=$([[ $DRY == 1 ]] && echo config/teacher.local.yaml || echo config/teacher.405b.yaml); fi
+OUT=$([[ $DRY == 1 ]] && echo runs/405b_dryrun || echo data/405b)
+mkdir -p "$OUT" runs/logs
+LOG="$OUT/405b_day.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "== 405b_day $(date -Iseconds) config=$CONFIG dry_run=$DRY out=$OUT"
+
+base=$("$PY" -c "import yaml,sys; c=yaml.safe_load(open('$CONFIG')); print(c['base_url'])")
+model=$("$PY" -c "import yaml,sys; c=yaml.safe_load(open('$CONFIG')); print(c['model_id'])")
+[[ "$base" != OPEN && "$model" != OPEN ]] || { echo "PREFLIGHT FAIL: $CONFIG still OPEN (base_url/model_id). Fill it from the operator's answers (A1)."; exit 2; }
+# Gate workers (Rule 16): a local model server on this machine -> at most 3.
+if [[ -z "$JOBS" ]]; then
+  if systemctl --user is-active --quiet forge-llama-server; then JOBS=3; else JOBS=4; fi
+fi
+
+echo "== preflight"
+code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 ${FORGE_405B_KEY:+-H "Authorization: Bearer $FORGE_405B_KEY"} "$base/models" || true)
+[[ "$code" == 200 ]] || { echo "PREFLIGHT FAIL: $base/models -> HTTP $code"; exit 2; }
+echo "endpoint healthy ($base/models -> 200)"
+free_gb=$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)
+[[ "$free_gb" -ge 5 ]] || { echo "PREFLIGHT FAIL: only ${free_gb} GB free"; exit 2; }
+echo "disk: ${free_gb} GB free"
+rm -f "$OUT/preflight_gen.jsonl"
+"$PY" -m forge.client --config "$CONFIG" --condition teacher --split dev --limit 3 --samples 1 --out "$OUT/preflight_gen.jsonl" > "$OUT/preflight_stats.json"
+"$PY" - "$OUT" "$CONFIG" "$DRY" <<'PYEOF'
+import json, sys, yaml
+from pathlib import Path
+out, cfgp, dry = Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "1"
+rows = [json.loads(l) for l in (out / "preflight_gen.jsonl").read_text().splitlines()]
+ok = sum(r["extract_ok"] for r in rows)
+toks = sum(r["tokens_out"] for r in rows); secs = sum(r["latency_s"] for r in rows) or 1
+cfg = yaml.safe_load(open(cfgp)); m = yaml.safe_load(open("config/models.yaml"))["sampling"]
+fns = [json.loads(l) for l in open("data/functions.jsonl")]
+n_teacher = sum(r["split"] in ("train", "dev") for r in fns) * m["teacher"]["samples_per_fn"]
+n_ref = sum(r["split"] == "heldout" for r in fns) * m["eval"]["samples_per_fn"]
+if dry:
+    n_teacher, n_ref = 3, 2
+conc = cfg.get("concurrency"); conc = conc if isinstance(conc, int) and conc > 0 else 1
+avg_lat = secs / len(rows)
+est = (n_teacher + n_ref) * avg_lat / conc
+print(f"smoke: {len(rows)} prompts, {ok} extracted, {toks / secs:.1f} tok/s per request, {avg_lat:.1f}s avg latency")
+print(f"plan: {n_teacher} teacher + {n_ref} teacher_ref requests, concurrency {conc} -> estimated {est / 3600:.2f} h")
+if ok == 0:
+    print("PREFLIGHT FAIL: no harness extracted from the smoke prompts"); sys.exit(2)
+PYEOF
+echo "== run (resumable)"
+if [[ $DRY == 1 ]]; then
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher --split dev --limit 3 --samples 1 --out "$OUT/gen_teacher.jsonl"
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher_ref --split dev --limit 2 --out "$OUT/gen_teacher_ref.jsonl"
+else
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher --split train --out "$OUT/gen_teacher.jsonl"
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher --split dev --out "$OUT/gen_teacher.jsonl"
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher_ref --split heldout --out "$OUT/gen_teacher_ref.jsonl"
+fi
+echo "== gate (jobs=$JOBS)"
+for c in teacher teacher_ref; do
+  "$PY" -m forge.gate batch --in "$OUT/gen_$c.jsonl" --out "$OUT/gate_$c.jsonl" --jobs "$JOBS"
+done
+echo "== summary"
+for c in teacher teacher_ref; do
+  "$PY" scripts/gen_summary.py "$OUT/gen_$c.jsonl" "$OUT/gate_$c.jsonl" "$c" | tee "$OUT/summary_$c.md"
+done
+echo "== done $(date -Iseconds)"

@@ -216,3 +216,29 @@ Goal ≥ 80 train+dev functions. Libraries tried in Kirito's order, stopping onc
 - **Incident (caught before commit):** `.venv-train/` was missing from `.gitignore`, so `git add -A` staged the whole
   training venv. The commit was killed before it completed; nothing was committed or pushed. Fixed by ignoring
   `.venv-*/`. Lesson: check `git status --short` before every commit when new top-level dirs appear.
+
+## M5 generation client + stand-in teacher (2026-11-20)
+- **llama.cpp** pinned at 4783b1145c7073bb809f4c282ff4853cbfe42954, CPU build (Ninja, `GGML_NATIVE=ON`, `LLAMA_CURL=OFF`).
+- **Stand-in teacher:** Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF @ f86cb2c1, `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`
+  (1,117,320,768 B, SHA-256 cc324af0…bb046, verified; Apache-2.0). Served via `scripts/serve_local.sh`
+  (`--jinja -c 8192 -np 2 -t 8`, systemd unit `forge-llama-server`, MemoryMax 4G).
+- **Measured speed:** ~12.6 tok/s per request with 2 parallel slots (~25 tok/s aggregate); about 16 s per harness (~220 tokens).
+- **Client** (`forge/client.py`): OpenAI-compatible adapter plus adapter registry; per-request timeout; exponential backoff + jitter
+  on timeouts, connection errors, 429 (honours Retry-After), 5xx and malformed JSON; HTTP 4xx (except 429) is recorded as a
+  permanent error; requests that exhaust their retries are not written, so a rerun retries them; token-bucket rate limiter; worker pool;
+  resume by sample_id with fsync per record and torn-line repair; fenced-block extraction (first block with
+  `LLVMFuzzerTestOneInput`; an unterminated last fence is accepted only if its braces balance).
+  **Rule 5 guard:** condition `teacher` refuses held-out functions.
+- **Prompt** `prompts/harness_v1.md` (prompt_version harness_v1), built only from the function record.
+- **gen-smoke deviation:** MASTER says "20 dev functions"; dev has 13, so gen-smoke uses all 13 × 4 samples (teacher
+  default) = 52 requests. Plumbing yield (means nothing): 52 extracted, 9 built, 4 passed. Build failures were model errors
+  (missing `<string.h>`/`<stdlib.h>`, invented APIs).
+- **Inventory fix found by gen-smoke:** miniz functions were recorded with their sub-header (`miniz_zip.h` etc.), which
+  doesn't compile on its own. miniz records now carry `header: miniz.h` (`include_as`). Only that field changed for 38
+  miniz records; splits unchanged. Done before any real generation.
+- **Kill/resume (real server):** gen-smoke unit SIGKILLed at 16/52 with 2 requests in flight; restart skipped 16, wrote 36:
+  52 rows, 52 unique, all pre-kill rows kept.
+- **405b_day.sh:** preflight (models endpoint, disk, 3-prompt smoke, duration estimate), resumable teacher (train+dev) and
+  teacher_ref (held-out) runs, gate batch (≤3 workers while a local server runs, Rule 16), per-library summary.
+  `--dry-run` uses the local server and dev functions only (no held-out records in a dry run). With teacher.405b.yaml
+  still OPEN, the real run refuses at preflight. API key is read from env var `FORGE_405B_KEY`, never from a file.

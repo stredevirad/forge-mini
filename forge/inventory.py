@@ -128,7 +128,7 @@ def build_records(inv: dict, libs: dict) -> tuple[list[dict], dict]:
             if reason is None:
                 continue
             recs.append({"fn_id": f"{lib}:{d.name}", "lib": lib, "lib_commit": commits[lib], "split": None,
-                         "name": d.name, "signature": d.signature, "header": hdr_of[d.name],
+                         "name": d.name, "signature": d.signature, "header": lc.get("include_as", hdr_of[d.name]),
                          "header_excerpt": d.excerpt, "fuzzable_reason": reason, "needs_nul_termination": nul})
         fuzzable[lib] = recs
         stats["libs"][lib] = {"declared": len(decls), "fuzzable": len(recs)}

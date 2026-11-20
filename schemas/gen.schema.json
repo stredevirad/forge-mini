@@ -1,6 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "forge-mini/gen.schema.json",
-  "title": "gen.jsonl record (stub; see docs/SPEC.md E4)",
-  "type": "object"
+  "title": "gen.jsonl record (SPEC E4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_id", "fn_id", "condition", "endpoint", "model_id", "prompt_version", "prompt_sha256",
+               "temperature", "top_p", "seed", "max_tokens", "sample_idx", "request_ts", "response_ts", "latency_s",
+               "tokens_in", "tokens_out", "finish_reason", "raw_text", "harness_code", "extract_ok", "error"],
+  "properties": {
+    "sample_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "fn_id": {"type": "string", "pattern": "^[a-z0-9_]+:[A-Za-z_][A-Za-z0-9_]*$"},
+    "condition": {"enum": ["teacher", "teacher_ref", "untuned", "fewshot", "tuned"]},
+    "endpoint": {"type": "string"},
+    "model_id": {"type": "string"},
+    "prompt_version": {"type": "string"},
+    "prompt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "temperature": {"type": "number", "minimum": 0},
+    "top_p": {"type": "number", "minimum": 0, "maximum": 1},
+    "seed": {"type": "integer"},
+    "max_tokens": {"type": "integer", "minimum": 1},
+    "sample_idx": {"type": "integer", "minimum": 0},
+    "request_ts": {"type": "string"},
+    "response_ts": {"type": "string"},
+    "latency_s": {"type": "number", "minimum": 0},
+    "tokens_in": {"type": "integer", "minimum": 0},
+    "tokens_out": {"type": "integer", "minimum": 0},
+    "finish_reason": {"type": ["string", "null"]},
+    "raw_text": {"type": ["string", "null"]},
+    "harness_code": {"type": ["string", "null"]},
+    "extract_ok": {"type": "boolean"},
+    "error": {"type": ["string", "null"]}
+  }
 }

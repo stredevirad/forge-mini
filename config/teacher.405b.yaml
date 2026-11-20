@@ -9,3 +9,9 @@ rate_limit: OPEN
 batch_jobs_allowed: OPEN
 access_ends: OPEN
 endpoint: 405b
+api_key_env: FORGE_405B_KEY   # name of an env var holding the key; never put the key in this file
+timeout_s: 600
+max_retries: 6
+backoff_base_s: 5
+concurrency: OPEN        # set from the operator's limits (A1)
+rpm: OPEN
