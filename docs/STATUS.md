@@ -8,7 +8,7 @@
 ## Milestones
 | M | State | Notes |
 |---|---|---|
-| M0 | PARTIAL | local commit only; no repo_url/token yet (A5) |
+| M0 | PASS | PR squash-merged into main |
 | M1–M8 | not started | |
 
 ## Run reports
@@ -32,3 +32,10 @@ Next suggested: M1 (do not start it)
 - Step 2: vm.mmap_rnd_bits=28 applied (/etc/sysctl.d/99-asan.conf; systemd is PID 1, wsl.conf untouched).
 - Step 3: system_packages.sh rc=0; everything was already installed. Versions in docs/TOOLCHAIN.lock.
 - Blocked at step 4 pending Kirito.
+
+### 2026-11-20 — M0 final
+FORGE-Mini · M0 bootstrap · PASS
+- Repo made private (gh repo edit --visibility private; Kirito one-time exception), main created with README (one-time direct push).
+- m0-bootstrap rebased onto origin/main; README conflict resolved (Kirito's text first, agent's below).
+- `make test` 16/16; `make check-env` OK; branch pushed, PR opened, squash-merged per Kirito's standing permission.
+- Unexplained root activity 16:12–16:14 (99-asan.conf created, system_packages.sh sequence in apt history) reported to Kirito.
