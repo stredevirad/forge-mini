@@ -80,3 +80,21 @@ def test_frozen_cmp_sample(records):
     for lib, names in want.items():
         got = sorted(r["name"] for r in records if r["lib"] == lib)
         assert got == sorted(names)
+
+
+def test_pre_m3b_split_frozen(records):
+    """Kirito 2026-11-20: M3b must not change any existing train/dev/heldout assignment."""
+    frozen = json.loads((ROOT / "config" / "split_frozen_m3.json").read_text())
+    got = {r["fn_id"]: r["split"] for r in records}
+    for fn_id, split in frozen.items():
+        assert got.get(fn_id) == split, fn_id
+
+
+def test_training_pool_goal(records):
+    assert sum(1 for r in records if r["split"] in ("train", "dev")) >= 80
+
+
+def test_canonical_fallback_only_when_enabled():
+    p = (Param("const Bytef *", "b", "const unsigned char *"), Param("uInt", "n", "unsigned int"))
+    assert classify(p, "f", [], [], canonical=False) == (None, False)
+    assert classify(p, "f", [], [], canonical=True) == ("buffer+length", False)

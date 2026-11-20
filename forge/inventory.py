@@ -28,6 +28,7 @@ LEN_T = re.compile(r"^(?:const\s+)?(?:size_t|int|unsigned(?:\s+int)?|long|unsign
 class Param:
     type: str
     name: str
+    canonical: str = ""
 
 
 @dataclass(frozen=True)
@@ -40,9 +41,23 @@ class Decl:
 
 
 
-def classify(params: tuple[Param, ...], name: str, context_types: list[str], context_prefixes: list[str]) -> tuple[str | None, bool]:
-    """Return (fuzzable_reason or None, needs_nul_termination)."""
-    types = [re.sub(r"\s+", " ", p.type).strip() for p in params]
+def classify(params: tuple[Param, ...], name: str, context_types: list[str], context_prefixes: list[str],
+             canonical: bool = True) -> tuple[str | None, bool]:
+    """Return (fuzzable_reason or None, needs_nul_termination).
+
+    Rules are applied to the declared type spellings first; only if nothing matches are they re-applied
+    to the canonical (typedef-resolved) types, e.g. zlib `const Bytef *` -> `const unsigned char *`.
+    The fallback is enabled per library (`canonical_types: true`, M3b libraries only) so every pre-M3b
+    classification and split stays unchanged (verified by tests).
+    """
+    r = _classify([p.type for p in params], name, context_types, context_prefixes)
+    if canonical and r[0] is None and any(p.canonical for p in params):
+        r = _classify([p.canonical or p.type for p in params], name, context_types, context_prefixes)
+    return r
+
+
+def _classify(raw_types: list[str], name: str, context_types: list[str], context_prefixes: list[str]) -> tuple[str | None, bool]:
+    types = [re.sub(r"\s+", " ", t).strip() for t in raw_types]
     for i, t in enumerate(types[:-1]):
         if BUF_PTR.match(t) and LEN_T.match(types[i + 1]):
             return "buffer+length", False
@@ -72,7 +87,7 @@ def parse_header(header: Path, include_dir: Path) -> list[Decl]:
             continue
         if c.storage_class == cindex.StorageClass.STATIC:
             continue
-        params = tuple(Param(a.type.spelling, a.spelling) for a in c.get_arguments())
+        params = tuple(Param(a.type.spelling, a.spelling, a.type.get_canonical().spelling) for a in c.get_arguments())
         if c.type.kind == cindex.TypeKind.FUNCTIONPROTO and c.type.is_function_variadic():
             continue
         sig = f"{c.result_type.spelling} {c.spelling}(" + ", ".join(
@@ -99,14 +114,21 @@ def build_records(inv: dict, libs: dict) -> tuple[list[dict], dict]:
     for lib in training + heldout:
         lc = inv["libs"][lib]
         inc = ROOT / "third_party" / "build" / lib / "include"
-        decls = parse_header(inc / lc["header"], inc)
+        headers = lc["headers"] if "headers" in lc else [lc["header"]]
+        decls, hdr_of = [], {}
+        for h in headers:
+            for d in parse_header(inc / h, inc):
+                if d.name not in hdr_of:
+                    hdr_of[d.name] = h
+                    decls.append(d)
         recs = []
         for d in sorted(decls, key=lambda d: d.name):
-            reason, nul = classify(d.params, d.name, lc.get("context_types", []), lc.get("context_prefixes", []))
+            reason, nul = classify(d.params, d.name, lc.get("context_types", []), lc.get("context_prefixes", []),
+                                   canonical=bool(lc.get("canonical_types", False)))
             if reason is None:
                 continue
             recs.append({"fn_id": f"{lib}:{d.name}", "lib": lib, "lib_commit": commits[lib], "split": None,
-                         "name": d.name, "signature": d.signature, "header": lc["header"],
+                         "name": d.name, "signature": d.signature, "header": hdr_of[d.name],
                          "header_excerpt": d.excerpt, "fuzzable_reason": reason, "needs_nul_termination": nul})
         fuzzable[lib] = recs
         stats["libs"][lib] = {"declared": len(decls), "fuzzable": len(recs)}
