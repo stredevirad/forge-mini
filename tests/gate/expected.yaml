@@ -1,0 +1,18 @@
+# Expected gate verdicts for the training-library fixtures (MASTER M4).
+targets: {cjson: cJSON_Parse, inih: ini_parse_string, libyaml: yaml_parser_parse}
+expected:
+  good: pass
+  crash: fail
+  hang: fail
+  oom: fail
+  no_call: fail
+  ignores_input: fail
+  missing_nul: fail      # cjson, inih only (libyaml has no C-string API target)
+# Expected reason families (checked by tests):
+reasons:
+  crash: early_crash
+  hang: early_timeout
+  oom: early_oom
+  missing_nul: early_crash
+  no_call: target_not_covered
+  ignores_input: input_insensitive

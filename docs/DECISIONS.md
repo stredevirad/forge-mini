@@ -141,3 +141,54 @@ config/libs.yaml unchanged (parson still listed until a replacement is chosen).
   - cmp: cmp_read_array, cmp_read_bin_size, cmp_read_ext8, cmp_read_fixext2, cmp_read_s8, cmp_read_sfix, cmp_read_u32, cmp_read_u64, cmp_skip_object_limit, cmp_write_str32
   - libcsv: csv_fwrite, csv_fwrite2, csv_parse, csv_write, csv_write2
   Frozen copy: config/heldout_sample.json (checked by tests/inventory).
+
+## M4 gate + calibration (2026-11-20) — STOPPED on Kirito's G4 condition
+- **Implementation:** `forge/gate.py` behind the E5 CLI (`tools/harness-gate check|batch`). Build = compile + link in one
+  sandbox call (outer 90 s, verdict limit 60 s). Run = SPEC E3 command plus `-artifact_prefix=/work/artifacts/`.
+  Target-in-source = word match on the harness **with C comments stripped**, so a mention in a comment doesn't count.
+  Target-covered = `-print_coverage=1` (`COVERED_FUNC: hits: N edges: a/b <name> file:line`). The
+  `INITED cov:` line from `-runs=0` on a directory holding only the first seed (sorted order) is first_input_cov.
+  A scope kill (rc 137/143 with no libFuzzer verdict) = early_oom; an outer timeout with no libFuzzer verdict = infra (exit 2).
+- **Fixtures** (cjson → cJSON_Parse, inih → ini_parse_string, libyaml → yaml_parser_parse; libyaml has no
+  missing_nul because its target isn't a C-string API): **20/20 expected verdicts, 3/3 repeats, no flips.**
+  | lib | fixture | want | got | final_cov ×3 | first_input_cov | var | max s |
+  |---|---|---|---|---|---|---|---|
+  | cjson | crash | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.4 |
+  | cjson | good | pass | pass/pass/pass | [181, 182, 182] | [62, 62, 62] | 0.2 | 0.7 |
+  | cjson | hang | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 6.3 |
+  | cjson | ignores_input | fail | fail/fail/fail | [82, 82, 82] | [82, 82, 82] | 0.0 | 0.6 |
+  | cjson | missing_nul | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+  | cjson | no_call | fail | fail/fail/fail | [12, 12, 12] | [12, 12, 12] | 0.0 | 0.4 |
+  | cjson | oom | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+  | inih | crash | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.4 |
+  | inih | good | pass | pass/pass/pass | [53, 54, 53] | [38, 38, 38] | 0.2 | 0.5 |
+  | inih | hang | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 6.2 |
+  | inih | ignores_input | fail | fail/fail/fail | [42, 42, 42] | [42, 42, 42] | 0.0 | 0.4 |
+  | inih | missing_nul | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+  | inih | no_call | fail | fail/fail/fail | [52, 52, 52] | [37, 37, 37] | 0.0 | 0.4 |
+  | inih | oom | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+  | libyaml | crash | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+  | libyaml | good | pass | pass/pass/pass | [1190, 1160, 1193] | [314, 314, 314] | 222.0 | 1.2 |
+  | libyaml | hang | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 6.3 |
+  | libyaml | ignores_input | fail | fail/fail/fail | [319, 319, 319] | [319, 319, 319] | 0.0 | 1.3 |
+  | libyaml | no_call | fail | fail/fail/fail | [950, 953, 933] | [224, 224, 224] | 77.6 | 1.1 |
+  | libyaml | oom | fail | fail/fail/fail | [0, 0, 0] | [0, 0, 0] | 0.0 | 0.3 |
+- **Determinism:** with a fixed seed, final_cov still varies slightly between repeats on passing harnesses
+  (cjson 181–182, inih 53–54, libyaml 1160–1193). No verdict flipped.
+- **Runtime:** N_RUN=20000 takes ≤1.3 s per harness on this laptop (6.3 s for hang fixtures, set by the 5 s per-input timeout).
+- **Kirito's G4 condition FAILS:** MIN_GAIN cannot separate no_call/ignores_input from good:
+  inih no_call 52 vs good 53–54; libyaml no_call 933–953 and ignores_input 319, both above cjson good (181–182).
+  No single threshold works across libraries. These fixtures fail only through target_not_in_source /
+  target_not_covered and 3(c) input_insensitive, never through gain. Because empty_cov = 0, Check 3(a) reduces to
+  "the harness executed ≥ MIN_GAIN instrumented edges", i.e. a liveness floor, not a quality filter.
+- **Therefore G4 is NOT adopted.** config/gate.yaml stays `status: CALIBRATE` at the SPEC defaults
+  (N_RUN 20000, MIN_EXECS 1000, MIN_GAIN 10). Suggested (needs Kirito): keep N_RUN=20000 and MIN_EXECS=1000;
+  keep MIN_GAIN=10 as a liveness floor and rely on 3(b)+3(c) for no_call/ignores_input (they caught 6/6).
+  Alternatively a per-library relative threshold (e.g. gain ≥ X% of the good fixture) would be a SPEC change and needs a proposal.
+- **Batch:** killed with SIGKILL after 6 s (8/21 written); a restart gated the remaining 13, skipped 8,
+  0 duplicates, 0 missing, schema-valid (`tests/gate/test_batch_resume.sh`).
+
+## G4 DECIDED (Kirito, 2026-11-20): option A
+N_RUN=20000, MIN_EXECS=1000, MIN_GAIN=10, frozen now, before any model-generated harness was gated. MIN_GAIN is a
+"did it run" floor only; checks 3(b) and 3(c) do the real filtering (they rejected no_call/ignores_input 6/6 in M4).
+Recorded as a note in SPEC.md; no threshold or check changed. G5 (3(c) ON) confirmed.

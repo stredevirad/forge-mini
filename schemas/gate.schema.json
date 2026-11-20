@@ -1,6 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "forge-mini/gate.schema.json",
-  "title": "gate.jsonl record (stub; see docs/SPEC.md E4)",
-  "type": "object"
+  "title": "gate.jsonl record (SPEC E4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_id", "harness_sha256", "fn_id", "gate_version", "toolchain_id", "machine_id", "build", "run", "coverage", "verdict", "fail_reason"],
+  "properties": {
+    "sample_id": {"type": "string", "minLength": 1},
+    "harness_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "fn_id": {"type": "string", "pattern": "^[a-z0-9_]+:[A-Za-z_][A-Za-z0-9_]*$"},
+    "gate_version": {"const": "1"},
+    "toolchain_id": {"type": "string"},
+    "machine_id": {"type": "string"},
+    "build": {"type": "object", "additionalProperties": false, "required": ["ok", "seconds", "stderr_tail"],
+      "properties": {"ok": {"type": "boolean"}, "seconds": {"type": "number", "minimum": 0}, "stderr_tail": {"type": "string"}}},
+    "run": {"type": "object", "additionalProperties": false, "required": ["ok", "outcome", "execs", "late_crash", "artifact"],
+      "properties": {"ok": {"type": "boolean"},
+        "outcome": {"enum": ["ok", "early_crash", "early_timeout", "early_oom", "no_exec"]},
+        "execs": {"type": "integer", "minimum": 0}, "late_crash": {"type": "boolean"},
+        "artifact": {"type": ["string", "null"]}}},
+    "coverage": {"type": "object", "additionalProperties": false,
+      "required": ["final_cov", "empty_cov", "first_input_cov", "gain", "target_in_source", "target_covered", "target_method"],
+      "properties": {"final_cov": {"type": "integer", "minimum": 0}, "empty_cov": {"type": "integer", "minimum": 0},
+        "first_input_cov": {"type": "integer", "minimum": 0}, "gain": {"type": "integer"},
+        "target_in_source": {"type": "boolean"}, "target_covered": {"type": "boolean"},
+        "target_method": {"enum": ["print_coverage", "llvm-cov"]}}},
+    "verdict": {"enum": ["pass", "fail"]},
+    "fail_reason": {"type": ["string", "null"]}
+  }
 }

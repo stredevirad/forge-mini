@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# SPEC E5 CLI entry point. Usage: tools/harness-gate check|batch ...
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+cd "$ROOT" && exec "$ROOT/.venv/bin/python" -m forge.gate "$@"
