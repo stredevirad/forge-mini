@@ -11,7 +11,7 @@
 | M0 | PASS | PR squash-merged into main |
 | M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
-| M3 | BLOCKED | G2: parson and tinyexpr both have public harnesses (A7); chain stopped before M3 |
+| M3 | PASS | 41 functions (train 22, dev 4, heldout 15: cmp 10 sampled + libcsv 5) |
 | M4–M8 | not started | |
 
 ## Run reports
@@ -63,3 +63,9 @@ FORGE-Mini · M2 libs+baselines · PASS
 - A7 search: parson has public harnesses (parson PR #214, OSS-Fuzz-gen); tinyexpr too (PR #114 + inline in the OSS-Fuzz blog); libcsv clean.
 - G2 replacement is Kirito's decision. Nothing past this point started. Resume: "continue the chain" once G2 is decided.
 - G2 replacement search: tomlc17 ✗ (public harnesses), tinycbor ✗ (PR #350 + 500+ harnesses), cmp borderline (1 indirect harness in bitkey firmware; passes b/c/d). Waiting on Kirito.
+
+### 2026-11-20 — M3 inventory
+FORGE-Mini · M3 inventory · PASS
+- `make inventory`: data/functions.jsonl, 41 records, schema-valid; 15 pytest tests pass.
+- Counts: cjson 18 (16 train/2 dev), inih 4 (3/1), libyaml 4 (3/1), cmp 10 held-out (sampled from 65), libcsv 5 held-out.
+- Held-out sample frozen (config/heldout_sample.json, seed 2026112001).

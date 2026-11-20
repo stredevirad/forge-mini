@@ -1,6 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "forge-mini/functions.schema.json",
-  "title": "functions.jsonl record (stub; see docs/SPEC.md E4)",
-  "type": "object"
+  "title": "functions.jsonl record (SPEC E4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fn_id", "lib", "lib_commit", "split", "name", "signature", "header", "header_excerpt", "fuzzable_reason", "needs_nul_termination"],
+  "properties": {
+    "fn_id": {"type": "string", "pattern": "^[a-z0-9_]+:[A-Za-z_][A-Za-z0-9_]*$"},
+    "lib": {"type": "string", "minLength": 1},
+    "lib_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "split": {"enum": ["train", "dev", "heldout"]},
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "signature": {"type": "string", "minLength": 3},
+    "header": {"type": "string", "minLength": 1},
+    "header_excerpt": {"type": "string", "minLength": 1, "maxLength": 1500},
+    "fuzzable_reason": {"enum": ["buffer+length", "c_string", "other"]},
+    "needs_nul_termination": {"type": "boolean"}
+  }
 }

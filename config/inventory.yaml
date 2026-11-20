@@ -1,0 +1,18 @@
+# M3 inventory rules (mechanical; same rules for every library).
+# Fuzzable = the function consumes externally supplied bytes, by one of:
+#   buffer+length : a const char/unsigned char/uint8_t/void pointer immediately followed by an integer length
+#   c_string      : a const char * parameter (no length) -> needs_nul_termination = true
+#   other         : the function reads input through the library's input context, which a harness feeds
+#                   from fuzz bytes (reader callback / set_input), selected by context type + name prefix.
+split_seed: 20261120        # train/dev split of training-library functions (per library, ~10% dev)
+dev_fraction: 0.10
+libs:
+  cjson:   {header: cJSON.h}
+  inih:    {header: ini.h, context_types: ["ini_reader"], context_prefixes: ["ini_parse_stream"]}
+  libyaml: {header: yaml.h, context_types: ["yaml_parser_t"], context_prefixes: ["yaml_parser_parse", "yaml_parser_scan", "yaml_parser_load"]}
+  cmp:     {header: cmp.h, context_types: ["cmp_ctx_t"], context_prefixes: ["cmp_read_", "cmp_skip_"]}
+  libcsv:  {header: csv.h}
+heldout_sampling:            # Kirito 2026-11-20: keep all libcsv; sample cmp
+  keep_all: [libcsv]
+  sample:
+    cmp: {seed: 2026112001, max: 25, max_ratio_to: libcsv, ratio: 2.0}
