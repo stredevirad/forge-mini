@@ -122,3 +122,22 @@ config/libs.yaml unchanged (parson still listed until a replacement is chosen).
 - **Held-out balance rule (Kirito):** M3 keeps every fuzzable libcsv function. cmp gets a random sample of fuzzable
   functions under a fixed recorded seed: at most 25 functions, and no more than about 2× libcsv's count. The sample is
   taken before any generation and is frozen afterwards (recorded below by M3).
+
+## M3 inventory (2026-11-20)
+- **Extraction:** libclang (PyPI `libclang==18.1.1`), public non-static, non-variadic FUNCTION_DECLs located in each library's
+  exported header; excerpt = doc comment + declaration, ≤1500 chars.
+- **Fuzzable rules** (config/inventory.yaml, the same for every library): buffer+length = const byte pointer immediately
+  followed by an integer length; c_string = a const char * parameter; other = takes the library's input context
+  (inih `ini_reader`, libyaml `yaml_parser_t` parse/scan/load, cmp `cmp_ctx_t` `cmp_read_*`/`cmp_skip_*`).
+  Known quirks of the mechanical rule: `ini_parse` takes a *filename* (a harness must write the fuzz bytes to /tmp);
+  cJSON object-key functions count as c_string; output-style functions with const input buffers (libcsv `csv_write*`,
+  `csv_fwrite*`, cmp `cmp_write_str32`) count as buffer+length. Not hand-adjusted, to keep the rule identical across libraries.
+- **Counts (fuzzable / declared):** cjson 18/78, inih 4/5, libyaml 4/50, cmp 65/170, libcsv 5/22.
+- **Train/dev split:** per library, seed `20261120:<lib>`, 10% dev (min 1): train 22 (cjson 16, inih 3, libyaml 3),
+  dev 4 (cjson 2, inih 1, libyaml 1). The training pool is small (26 functions); see the M3 report.
+- **Held-out sample (Kirito's balance rule) — FROZEN 2026-11-20 before any generation:**
+  libcsv keeps all 5. cmp cap = min(25, 2×5) = 10, drawn with `random.Random(2026112001).sample(sorted(names), 10)`
+  from 65 fuzzable cmp functions.
+  - cmp: cmp_read_array, cmp_read_bin_size, cmp_read_ext8, cmp_read_fixext2, cmp_read_s8, cmp_read_sfix, cmp_read_u32, cmp_read_u64, cmp_skip_object_limit, cmp_write_str32
+  - libcsv: csv_fwrite, csv_fwrite2, csv_parse, csv_write, csv_write2
+  Frozen copy: config/heldout_sample.json (checked by tests/inventory).

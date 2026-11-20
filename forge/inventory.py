@@ -1,5 +1,180 @@
-"""forge.inventory — stub created in M0; implemented in a later milestone (MASTER.md Part H)."""
+"""forge.inventory — M3 function inventory (SPEC E4 functions.jsonl).
+
+Mechanical extraction of public function declarations + doc comments from each library's
+exported header (third_party/build/<lib>/include) with libclang, classification by fixed
+rules (config/inventory.yaml), a seeded train/dev split for training libraries, and the
+recorded held-out sampling rule. Held-out headers are only processed mechanically here.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_EXCERPT = 1500
+
+BUF_PTR = re.compile(r"^const\s+(?:unsigned\s+char|signed\s+char|char|uint8_t|void)\s*\*$|^(?:unsigned\s+char|char|uint8_t|void)\s+const\s*\*$")
+CSTR = re.compile(r"^const\s+char\s*\*$|^char\s+const\s*\*$")
+LEN_T = re.compile(r"^(?:const\s+)?(?:size_t|int|unsigned(?:\s+int)?|long|unsigned\s+long|uint32_t|uint64_t|int32_t|ssize_t)$")
 
 
-def __getattr__(name: str):
-    raise NotImplementedError(f"forge.inventory.{name}: not implemented yet (see MASTER.md Part H)")
+@dataclass(frozen=True)
+class Param:
+    type: str
+    name: str
+
+
+@dataclass(frozen=True)
+class Decl:
+    name: str
+    result: str
+    params: tuple[Param, ...]
+    signature: str
+    excerpt: str
+
+
+
+def classify(params: tuple[Param, ...], name: str, context_types: list[str], context_prefixes: list[str]) -> tuple[str | None, bool]:
+    """Return (fuzzable_reason or None, needs_nul_termination)."""
+    types = [re.sub(r"\s+", " ", p.type).strip() for p in params]
+    for i, t in enumerate(types[:-1]):
+        if BUF_PTR.match(t) and LEN_T.match(types[i + 1]):
+            return "buffer+length", False
+    for t in types:
+        if CSTR.match(t):
+            return "c_string", True
+    for t in types:
+        base = t.replace("const", "").replace("*", "").strip()
+        if base in context_types and any(name.startswith(p) for p in context_prefixes):
+            return "other", False
+    return None, False
+
+
+def parse_header(header: Path, include_dir: Path) -> list[Decl]:
+    from clang import cindex  # imported lazily so unit tests of classify() need no libclang
+
+    idx = cindex.Index.create()
+    tu = idx.parse(str(header), args=["-x", "c", "-std=c11", f"-I{include_dir}"],
+                   options=cindex.TranslationUnit.PARSE_SKIP_FUNCTION_BODIES)
+    text = header.read_text(errors="replace")
+    lines = text.splitlines()
+    out: dict[str, Decl] = {}
+    for c in tu.cursor.get_children():
+        if c.kind != cindex.CursorKind.FUNCTION_DECL or c.location.file is None:
+            continue
+        if Path(c.location.file.name).resolve() != header.resolve() or c.spelling in out:
+            continue
+        if c.storage_class == cindex.StorageClass.STATIC:
+            continue
+        params = tuple(Param(a.type.spelling, a.spelling) for a in c.get_arguments())
+        if c.type.kind == cindex.TypeKind.FUNCTIONPROTO and c.type.is_function_variadic():
+            continue
+        sig = f"{c.result_type.spelling} {c.spelling}(" + ", ".join(
+            f"{p.type} {p.name}".strip() for p in params) + ")"
+        decl_src = "\n".join(lines[c.extent.start.line - 1:c.extent.end.line]).strip()
+        comment = (c.raw_comment or "").strip()
+        excerpt = (comment + "\n" + decl_src).strip() if comment else decl_src
+        out[c.spelling] = Decl(c.spelling, c.result_type.spelling, params, sig, excerpt[:MAX_EXCERPT])
+    return list(out.values())
+
+
+def load_cfg() -> tuple[dict, dict]:
+    inv = yaml.safe_load((ROOT / "config" / "inventory.yaml").read_text())
+    libs = yaml.safe_load((ROOT / "config" / "libs.yaml").read_text())
+    return inv, libs
+
+
+def build_records(inv: dict, libs: dict) -> tuple[list[dict], dict]:
+    commits = {e["name"]: e["commit"] for s in ("training", "heldout") for e in libs[s]}
+    training = [e["name"] for e in libs["training"]]
+    heldout = [e["name"] for e in libs["heldout"]]
+    fuzzable: dict[str, list[dict]] = {}
+    stats: dict = {"libs": {}}
+    for lib in training + heldout:
+        lc = inv["libs"][lib]
+        inc = ROOT / "third_party" / "build" / lib / "include"
+        decls = parse_header(inc / lc["header"], inc)
+        recs = []
+        for d in sorted(decls, key=lambda d: d.name):
+            reason, nul = classify(d.params, d.name, lc.get("context_types", []), lc.get("context_prefixes", []))
+            if reason is None:
+                continue
+            recs.append({"fn_id": f"{lib}:{d.name}", "lib": lib, "lib_commit": commits[lib], "split": None,
+                         "name": d.name, "signature": d.signature, "header": lc["header"],
+                         "header_excerpt": d.excerpt, "fuzzable_reason": reason, "needs_nul_termination": nul})
+        fuzzable[lib] = recs
+        stats["libs"][lib] = {"declared": len(decls), "fuzzable": len(recs)}
+
+    out: list[dict] = []
+    seed, frac = inv["split_seed"], inv["dev_fraction"]
+    for lib in training:
+        recs = fuzzable[lib]
+        order = list(range(len(recs)))
+        random.Random(f"{seed}:{lib}").shuffle(order)
+        n_dev = max(1, round(len(recs) * frac)) if len(recs) >= 2 else 0
+        dev = set(order[:n_dev])
+        for i, r in enumerate(recs):
+            r["split"] = "dev" if i in dev else "train"
+            out.append(r)
+
+    hs = inv["heldout_sampling"]
+    for lib in hs.get("keep_all", []):
+        for r in fuzzable[lib]:
+            r["split"] = "heldout"
+            out.append(r)
+    stats["sampling"] = {}
+    for lib, rule in hs.get("sample", {}).items():
+        cap = rule["max"]
+        if rule.get("max_ratio_to"):
+            cap = min(cap, int(rule["ratio"] * len(fuzzable[rule["max_ratio_to"]])))
+        names = sorted(r["name"] for r in fuzzable[lib])
+        chosen = sorted(random.Random(rule["seed"]).sample(names, min(cap, len(names))))
+        for r in fuzzable[lib]:
+            if r["name"] in chosen:
+                r["split"] = "heldout"
+                out.append(r)
+        stats["sampling"][lib] = {"seed": rule["seed"], "population": len(names), "cap": cap, "chosen": chosen}
+    for lib in training + heldout:
+        stats["libs"][lib]["by_split"] = {s: sum(1 for r in out if r["lib"] == lib and r["split"] == s)
+                                         for s in ("train", "dev", "heldout")}
+        stats["libs"][lib]["by_reason"] = {k: sum(1 for r in out if r["lib"] == lib and r["fuzzable_reason"] == k)
+                                          for k in ("buffer+length", "c_string", "other")}
+    return out, stats
+
+
+def validate(records: list[dict]) -> None:
+    import jsonschema
+
+    schema = json.loads((ROOT / "schemas" / "functions.schema.json").read_text())
+    for r in records:
+        jsonschema.validate(r, schema)
+    ids = [r["fn_id"] for r in records]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate fn_id")
+
+
+def main() -> int:
+    inv, libs = load_cfg()
+    records, stats = build_records(inv, libs)
+    validate(records)
+    (ROOT / "data").mkdir(exist_ok=True)
+    with open(ROOT / "data" / "functions.jsonl", "w") as f:
+        for r in records:
+            f.write(json.dumps(r, sort_keys=True) + "\n")
+    (ROOT / "data" / "inventory_stats.json").write_text(json.dumps(stats, indent=2) + "\n")
+    for lib, s in stats["libs"].items():
+        print(f"{lib:8s} declared={s['declared']:3d} fuzzable={s['fuzzable']:3d} splits={s['by_split']} reasons={s['by_reason']}")
+    for lib, s in stats["sampling"].items():
+        print(f"sample {lib}: seed={s['seed']} population={s['population']} cap={s['cap']} chosen={len(s['chosen'])}")
+    print(f"wrote data/functions.jsonl ({len(records)} records, schema-valid)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

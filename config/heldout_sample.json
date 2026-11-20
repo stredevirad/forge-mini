@@ -1,0 +1,21 @@
+{
+  "cmp": [
+    "cmp_read_array",
+    "cmp_read_bin_size",
+    "cmp_read_ext8",
+    "cmp_read_fixext2",
+    "cmp_read_s8",
+    "cmp_read_sfix",
+    "cmp_read_u32",
+    "cmp_read_u64",
+    "cmp_skip_object_limit",
+    "cmp_write_str32"
+  ],
+  "libcsv": [
+    "csv_fwrite",
+    "csv_fwrite2",
+    "csv_parse",
+    "csv_write",
+    "csv_write2"
+  ]
+}
