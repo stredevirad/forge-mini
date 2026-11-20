@@ -16,7 +16,8 @@
 | M3b | PASS | +lz4, zlib, miniz → 121 train+dev (train 108, dev 13); held-out 15 unchanged |
 | M5 | PASS | client + stand-in teacher + 405b_day.sh; gen-smoke 52/52 extracted, 4 pass (plumbing only) |
 | M6 | PASS | dataset builder, CPU LoRA smoke on 0.5B, GGUF export loads in llama-server |
-| M7–M8 | not started | |
+| M7 | PASS | wilson/evaluate/report + campaign runner; make test-eval 10/10 |
+| M8 | not started (needs G3 + Kirito OK) | |
 
 ## Run reports
 
@@ -95,3 +96,9 @@ FORGE-Mini · M5 client · PASS
 FORGE-Mini · M6 dataset+train prep · PASS
 - `make dataset` on stand-in data: train 14 / val 4. `make train-smoke`: 20 steps, 187 s, loss finite and falling.
 - GGUF export: untuned 0.5B and merged smoke adapter both load in llama-server. GPU path fails loudly without CUDA.
+
+### 2026-11-20 — M7 evaluation scripts
+FORGE-Mini · M7 eval · PASS
+- `make test-eval` 10/10 on synthetic data with known answers (Wilson 14/40 = 22.1%–50.5%, cross-checked independently).
+- Campaign runner tested with a real fixture (2 runs × 2 s, resumable). Report table + review sheet generators.
+- Chain M3–M7 complete. M8 NOT started (needs G3).

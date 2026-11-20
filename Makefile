@@ -54,5 +54,7 @@ train-smoke:
 
 export-smoke:
 	@bash train/export_gguf.sh --base models/Qwen2.5-Coder-0.5B-Instruct --adapter runs/train/cpu_smoke/adapter --out runs/export/qwen2.5-coder-0.5b-smoke-lora-q4_k_m.gguf
-test-eval: ; $(call TODO,M7)
+test-eval:
+	@test -x $(PY) || bash setup/python_env.sh
+	@$(PY) -m pytest -q tests/eval
 baselines-run: ; $(call TODO,M8)
