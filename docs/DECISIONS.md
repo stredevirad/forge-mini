@@ -187,3 +187,8 @@ config/libs.yaml unchanged (parson still listed until a replacement is chosen).
   Alternatively a per-library relative threshold (e.g. gain ≥ X% of the good fixture) would be a SPEC change and needs a proposal.
 - **Batch:** killed with SIGKILL after 6 s (8/21 written); a restart gated the remaining 13, skipped 8,
   0 duplicates, 0 missing, schema-valid (`tests/gate/test_batch_resume.sh`).
+
+## G4 DECIDED (Kirito, 2026-11-20): option A
+N_RUN=20000, MIN_EXECS=1000, MIN_GAIN=10, frozen now, before any model-generated harness was gated. MIN_GAIN is a
+"did it run" floor only; checks 3(b) and 3(c) do the real filtering (they rejected no_call/ignores_input 6/6 in M4).
+Recorded as a note in SPEC.md; no threshold or check changed. G5 (3(c) ON) confirmed.

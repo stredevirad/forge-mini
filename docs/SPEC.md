@@ -114,3 +114,10 @@ harness-gate batch --in gen.jsonl --out gate.jsonl --jobs <N>                   
   - hand-review sheet: 10 random harnesses per condition, scored for argument handling, NUL termination and cleanup.
 - **Never claim:** bugs found (unless reproduced and confirmed by Kirito), statistical significance, or anything beyond "in a small pilot".
 
+
+---
+### Note added 2026-11-20 (G4 decision by Kirito; no threshold or check changed)
+Because `empty_cov` = 0 for every library (an empty harness links no library objects), Check 3(a) amounts to
+"the harness executed at least MIN_GAIN instrumented library edges". **MIN_GAIN is a "did it run" floor only.**
+Checks 3(b) (target in source + target covered) and 3(c) (input-sensitive) do the real filtering. Values stay at
+N_RUN=20000, MIN_EXECS=1000, MIN_GAIN=10 and are frozen from here on. See DECISIONS.md "G4 DECIDED".

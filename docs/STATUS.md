@@ -12,7 +12,7 @@
 | M1 | PASS | sandbox + toolchain; 14/14 sandbox tests |
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
 | M3 | PASS | 41 functions (train 22, dev 4, heldout 15: cmp 10 sampled + libcsv 5) |
-| M4 | BLOCKED | gate + fixtures + resume all pass; G4 condition fails (MIN_GAIN cannot separate no_call/ignores_input); PR left open |
+| M4 | PASS | G4 decided (option A); thresholds frozen |
 | M5–M8 | not started | |
 
 ## Run reports
