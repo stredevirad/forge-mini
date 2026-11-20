@@ -13,6 +13,7 @@
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
 | M3 | PASS | 41 functions (train 22, dev 4, heldout 15: cmp 10 sampled + libcsv 5) |
 | M4 | PASS | G4 decided (option A); thresholds frozen |
+| M3b | PASS | +lz4, zlib, miniz → 121 train+dev (train 111, dev 10); held-out 15 unchanged |
 | M5–M8 | not started | |
 
 ## Run reports
@@ -76,3 +77,8 @@ FORGE-Mini · M4 gate · BLOCKED (Kirito's G4 condition)
 - `make test-gate`: 20/20 fixtures as expected (pytest), batch kill/resume OK, gate.jsonl schema-valid. 3 repeats, no flips.
 - MIN_GAIN cannot separate no_call/ignores_input from good (inih no_call 52 vs good 53; libyaml no_call ~940). G4 not adopted; gate.yaml stays CALIBRATE.
 - Resume: Kirito decides MIN_GAIN handling, then "continue the chain" → merge the M4 PR → M5.
+
+### 2026-11-20 — M3b expand training pool
+FORGE-Mini · M3b training pool · PASS
+- Added lz4 (29), zlib (23), miniz (43); goal met after miniz. train+dev = 121 (train 111, dev 10). Held-out 15 unchanged.
+- Pre-M3b splits byte-identical (tests). empty_cov 0 for new libs. Teacher default now 4 samples @ T=0.8.

@@ -10,6 +10,10 @@ libs:
   cjson:   {header: cJSON.h}
   inih:    {header: ini.h, context_types: ["ini_reader"], context_prefixes: ["ini_parse_stream"]}
   libyaml: {header: yaml.h, context_types: ["yaml_parser_t"], context_prefixes: ["yaml_parser_parse", "yaml_parser_scan", "yaml_parser_load"]}
+  # M3b additions: typedef-resolved (canonical) types are also tried, so e.g. zlib `const Bytef *` counts.
+  lz4:      {headers: [lz4.h, lz4hc.h, lz4frame.h], canonical_types: true}
+  zlib:     {headers: [zlib.h], canonical_types: true}
+  miniz:    {headers: [miniz.h, miniz_common.h, miniz_tdef.h, miniz_tinfl.h, miniz_zip.h], canonical_types: true}
   cmp:     {header: cmp.h, context_types: ["cmp_ctx_t"], context_prefixes: ["cmp_read_", "cmp_skip_"]}
   libcsv:  {header: csv.h}
 heldout_sampling:            # Kirito 2026-11-20: keep all libcsv; sample cmp

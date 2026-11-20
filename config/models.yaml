@@ -1,6 +1,6 @@
 # G3: student model. Status: OPEN. Candidates only; Kirito chooses.
 student:
-  status: OPEN
+  status: OPEN   # G3 (final student) still OPEN; M5 stand-in teacher and M6 smoke model decided below
   candidates:
     - Qwen/Qwen2.5-Coder-1.5B-Instruct   # Apache-2.0
     - Qwen/Qwen2.5-Coder-7B-Instruct     # Apache-2.0, needs Kirito's OK
@@ -8,5 +8,7 @@ student:
     - Qwen/Qwen2.5-Coder-3B-Instruct     # non-Apache research licence
 sampling:   # SPEC E4 defaults; Kirito may change
   base_seed: 1
-  teacher:     {samples_per_fn: 2, temperature: 0.7, top_p: 0.95, max_tokens: 1200}
+  teacher:     {samples_per_fn: 4, temperature: 0.8, top_p: 0.95, max_tokens: 1200}   # Kirito 2026-11-20 (was 2 @ 0.7)
   eval:        {samples_per_fn: 1, temperature: 0.0, top_p: 1.0,  max_tokens: 1200}  # teacher_ref, untuned, fewshot, tuned
+stand_in_teacher: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF   # Kirito 2026-11-20 (plumbing only)
+cpu_smoke_model: Qwen/Qwen2.5-Coder-0.5B-Instruct         # Kirito 2026-11-20 (M6 smoke only)

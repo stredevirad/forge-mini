@@ -1,0 +1,13 @@
+# M6 laptop training-prep deps (CPU smoke path + GGUF export). Pinned. No CUDA, no bitsandbytes here.
+transformers==4.46.3
+peft==0.13.2
+accelerate==1.1.1
+safetensors==0.4.5
+huggingface_hub==0.26.2
+tokenizers==0.20.3
+sentencepiece==0.2.0
+protobuf==5.28.3
+numpy==1.26.4
+jsonschema==4.23.0
+PyYAML==6.0.2
+pytest==8.3.3
