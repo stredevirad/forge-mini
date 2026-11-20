@@ -13,7 +13,7 @@ libs:
   # M3b additions: typedef-resolved (canonical) types are also tried, so e.g. zlib `const Bytef *` counts.
   lz4:      {headers: [lz4.h, lz4hc.h, lz4frame.h], canonical_types: true}
   zlib:     {headers: [zlib.h], canonical_types: true}
-  miniz:    {headers: [miniz.h, miniz_common.h, miniz_tdef.h, miniz_tinfl.h, miniz_zip.h], canonical_types: true}
+  miniz:    {headers: [miniz.h, miniz_common.h, miniz_tdef.h, miniz_tinfl.h, miniz_zip.h], canonical_types: true, include_as: miniz.h}   # sub-headers are not standalone
   cmp:     {header: cmp.h, context_types: ["cmp_ctx_t"], context_prefixes: ["cmp_read_", "cmp_skip_"]}
   libcsv:  {header: csv.h}
 heldout_sampling:            # Kirito 2026-11-20: keep all libcsv; sample cmp

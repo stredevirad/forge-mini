@@ -38,7 +38,8 @@ test-gate:
 	@test -x $(PY) || bash setup/python_env.sh
 	@$(PY) -m pytest -q tests/gate
 	@bash tests/gate/test_batch_resume.sh
-gen-smoke: ; $(call TODO,M5)
+gen-smoke:
+	@bash scripts/gen_smoke.sh
 dataset: ; $(call TODO,M6)
 test-eval: ; $(call TODO,M7)
 baselines-run: ; $(call TODO,M8)

@@ -1,5 +1,13 @@
-# Local stand-in teacher (plumbing only; yields mean nothing). Built in M5.
+# Local stand-in teacher (plumbing only; yields mean nothing). Kirito 2026-11-20: Qwen2.5-Coder-1.5B-Instruct GGUF.
 adapter: openai
 base_url: http://127.0.0.1:8080/v1
-model_id: OPEN   # set in M5 after download + SHA-256 check
+model_id: qwen2.5-coder-1.5b-instruct-q4_k_m
+model_file: models/Qwen2.5-Coder-1.5B-Instruct-GGUF/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+model_sha256: cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046
+model_revision: f86cb2c1fa58255f8052cc32aeede1b7482d4361
 endpoint: local-llamacpp
+timeout_s: 600
+max_retries: 4
+backoff_base_s: 2
+concurrency: 2          # matches llama-server -np 2
+rpm: 0

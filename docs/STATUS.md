@@ -13,8 +13,9 @@
 | M2 | PASS | 5 libs built in sandbox; empty_cov=0 for all, stable |
 | M3 | PASS | 41 functions (train 22, dev 4, heldout 15: cmp 10 sampled + libcsv 5) |
 | M4 | PASS | G4 decided (option A); thresholds frozen |
-| M3b | PASS | +lz4, zlib, miniz → 121 train+dev (train 111, dev 10); held-out 15 unchanged |
-| M5–M8 | not started | |
+| M3b | PASS | +lz4, zlib, miniz → 121 train+dev (train 108, dev 13); held-out 15 unchanged |
+| M5 | PASS | client + stand-in teacher + 405b_day.sh; gen-smoke 52/52 extracted, 4 pass (plumbing only) |
+| M6–M8 | not started | |
 
 ## Run reports
 
@@ -80,5 +81,11 @@ FORGE-Mini · M4 gate · BLOCKED (Kirito's G4 condition)
 
 ### 2026-11-20 — M3b expand training pool
 FORGE-Mini · M3b training pool · PASS
-- Added lz4 (29), zlib (23), miniz (43); goal met after miniz. train+dev = 121 (train 111, dev 10). Held-out 15 unchanged.
+- Added lz4 (29), zlib (23), miniz (43); goal met after miniz. train+dev = 121 (train 108, dev 13; corrected in M5 — the M3b report said 111/10). Held-out 15 unchanged.
 - Pre-M3b splits byte-identical (tests). empty_cov 0 for new libs. Teacher default now 4 samples @ T=0.8.
+
+### 2026-11-20 — M5 client + stand-in teacher
+FORGE-Mini · M5 client · PASS
+- gen-smoke (13 dev × 4): 52 extracted, 9 built, 4 passed (plumbing only). Kill at 16/52 + restart: 52 unique, no loss.
+- Mock-server tests 21/21. `405b_day.sh --dry-run` OK; real config refuses while OPEN.
+- ~12.6 tok/s per request (2 slots). miniz header fix (include_as miniz.h).
