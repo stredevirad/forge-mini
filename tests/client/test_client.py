@@ -189,7 +189,8 @@ def test_eval_sampling_v11():
     assert len({j["sample_id"] for j in js}) == 6
     # identical settings across eval conditions; only the condition (and so the sample_id) differs
     for cond in ("teacher_ref", "fewshot", "tuned"):
-        other = client.plan([REC], cond, SAMPLING, {"model_id": "m"}, None)
+        fs = [{"user": "u", "assistant": "a"}] if cond == "fewshot" else None
+        other = client.plan([REC], cond, SAMPLING, {"model_id": "m"}, None, fs)
         assert [j["params"] for j in other] == [j["params"] for j in js]
     two = client.plan([REC], "untuned", SAMPLING, {"model_id": "m"}, 2)      # --samples overrides the T>0 count only
     assert [j["params"]["temperature"] for j in two] == [0.0, 0.8, 0.8]

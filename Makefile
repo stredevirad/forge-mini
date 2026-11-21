@@ -57,4 +57,5 @@ export-smoke:
 test-eval:
 	@test -x $(PY) || bash setup/python_env.sh
 	@$(PY) -m pytest -q tests/eval
-baselines-run: ; $(call TODO,M8)
+baselines-run:
+	@bash scripts/run_baselines.sh
