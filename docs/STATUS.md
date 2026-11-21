@@ -17,7 +17,8 @@
 | M5 | PASS | client + stand-in teacher + 405b_day.sh; gen-smoke 52/52 extracted, 4 pass (plumbing only) |
 | M6 | PASS | dataset builder, CPU LoRA smoke on 0.5B, GGUF export loads in llama-server |
 | M7 | PASS | wilson/evaluate/report + campaign runner; make test-eval 10/10 |
-| M8 | not started (needs G3 + Kirito OK) | |
+| G3 + eval v1.1 | PASS | 2026-11-21: student = Qwen2.5-Coder-1.5B-Instruct; eval = 1 greedy + 5 @ T=0.8 per fn (before any held-out generation) |
+| M8 | next (G3 met) | |
 
 ## Run reports
 
@@ -102,3 +103,10 @@ FORGE-Mini · M7 eval · PASS
 - `make test-eval` 10/10 on synthetic data with known answers (Wilson 14/40 = 22.1%–50.5%, cross-checked independently).
 - Campaign runner tested with a real fixture (2 runs × 2 s, resumable). Report table + review sheet generators.
 - Chain M3–M7 complete. M8 NOT started (needs G3).
+
+### 2026-11-21 — G3 + eval protocol v1.1 (Kirito decisions)
+FORGE-Mini · G3 + eval protocol v1.1 · PASS
+- G3: student = Qwen/Qwen2.5-Coder-1.5B-Instruct (config/models.yaml, train/qlora_config.yaml). No 7B.
+- Eval v1.1: per fn 1 greedy (T=0) + 5 @ T=0.8, seed = base + sample_idx. Metrics: greedy rate + Wilson, pooled sampled pass rate, fns with ≥1 pass.
+- Both recorded in DECISIONS before any held-out generation (0 held-out gen rows in runs/ and data/).
+- `make test` 109/109 (secret 16, sandbox 14, pytest 79; new known-answer tests in tests/eval and tests/client).

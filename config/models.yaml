@@ -1,14 +1,20 @@
-# G3: student model. Status: OPEN. Candidates only; Kirito chooses.
+# G3 DECIDED (Kirito, 2026-11-21, before any held-out generation): student = Qwen2.5-Coder-1.5B-Instruct. No 7B.
 student:
-  status: OPEN   # G3 (final student) still OPEN; M5 stand-in teacher and M6 smoke model decided below
-  candidates:
-    - Qwen/Qwen2.5-Coder-1.5B-Instruct   # Apache-2.0
-    - Qwen/Qwen2.5-Coder-7B-Instruct     # Apache-2.0, needs Kirito's OK
+  status: DECIDED
+  model: Qwen/Qwen2.5-Coder-1.5B-Instruct   # Apache-2.0
+  decided: 2026-11-21                       # see docs/DECISIONS.md "2026-11-21 Kirito decisions"
+  not_used:
+    - Qwen/Qwen2.5-Coder-7B-Instruct        # Kirito 2026-11-21: no 7B
   avoid:
-    - Qwen/Qwen2.5-Coder-3B-Instruct     # non-Apache research licence
+    - Qwen/Qwen2.5-Coder-3B-Instruct        # non-Apache research licence
 sampling:   # SPEC E4 defaults; Kirito may change
   base_seed: 1
   teacher:     {samples_per_fn: 4, temperature: 0.8, top_p: 0.95, max_tokens: 1200}   # Kirito 2026-11-20 (was 2 @ 0.7)
-  eval:        {samples_per_fn: 1, temperature: 0.0, top_p: 1.0,  max_tokens: 1200}  # teacher_ref, untuned, fewshot, tuned
+  # Eval protocol v1.1 (Kirito 2026-11-21, SPEC E4/E6 "changed v1.1", see DECISIONS). Same settings for every eval
+  # condition (teacher_ref, untuned, fewshot, tuned). Per function: sample_idx 0 = greedy (T=0), then
+  # sample_idx 1..samples_per_fn of `sampled` at T=0.8; seed = base_seed + sample_idx for every sample.
+  eval:
+    greedy:    {samples_per_fn: 1, temperature: 0.0, top_p: 1.0,  max_tokens: 1200}
+    sampled:   {samples_per_fn: 5, temperature: 0.8, top_p: 0.95, max_tokens: 1200}
 stand_in_teacher: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF   # Kirito 2026-11-20 (plumbing only)
 cpu_smoke_model: Qwen/Qwen2.5-Coder-0.5B-Instruct         # Kirito 2026-11-20 (M6 smoke only)

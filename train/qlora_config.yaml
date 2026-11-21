@@ -1,5 +1,5 @@
 # QLoRA fine-tuning config for the GPU PC (REQUIRES GPU — not run on the laptop). See docs/PC_HANDOFF.md.
-base_model: OPEN            # G3: Qwen/Qwen2.5-Coder-1.5B-Instruct or Qwen/Qwen2.5-Coder-7B-Instruct (Kirito decides)
+base_model: Qwen/Qwen2.5-Coder-1.5B-Instruct   # G3 DECIDED (Kirito, 2026-11-21). No 7B.
 quantization:               # bitsandbytes 4-bit (GPU only)
   load_in_4bit: true
   bnb_4bit_quant_type: nf4

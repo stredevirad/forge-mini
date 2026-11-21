@@ -52,9 +52,10 @@ toks = sum(r["tokens_out"] for r in rows); secs = sum(r["latency_s"] for r in ro
 cfg = yaml.safe_load(open(cfgp)); m = yaml.safe_load(open("config/models.yaml"))["sampling"]
 fns = [json.loads(l) for l in open("data/functions.jsonl")]
 n_teacher = sum(r["split"] in ("train", "dev") for r in fns) * m["teacher"]["samples_per_fn"]
-n_ref = sum(r["split"] == "heldout" for r in fns) * m["eval"]["samples_per_fn"]
+ref_per_fn = m["eval"]["greedy"]["samples_per_fn"] + m["eval"]["sampled"]["samples_per_fn"]   # eval protocol v1.1
+n_ref = sum(r["split"] == "heldout" for r in fns) * ref_per_fn
 if dry:
-    n_teacher, n_ref = 3, 2
+    n_teacher, n_ref = 3, 2 * ref_per_fn
 conc = cfg.get("concurrency"); conc = conc if isinstance(conc, int) and conc > 0 else 1
 avg_lat = secs / len(rows)
 est = (n_teacher + n_ref) * avg_lat / conc

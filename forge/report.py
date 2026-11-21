@@ -13,25 +13,44 @@ from pathlib import Path
 
 from forge.evaluate import read_jsonl, summarize_campaign
 
-CLAIM_NOTE = ("Small pilot study. Rates are working-harness rates with Wilson 95% intervals; no significance testing, "
-              "and no bugs-found claims unless reproduced and confirmed by Kirito.")
+CLAIM_NOTE = ("Small pilot study. The primary metric is the greedy working-harness rate with a Wilson 95% interval; "
+              "no significance testing, and no bugs-found claims unless reproduced and confirmed by Kirito.")
+DEFS_NOTE = ("Eval protocol v1.1 (SPEC E4/E6, see DECISIONS): per function, 1 greedy sample (T=0) + 5 samples at T=0.8, "
+             "seed = base + sample_idx. **Greedy working** = functions whose greedy harness passes the gate / functions. "
+             "**Sampled pass rate** = passing T=0.8 harnesses / T=0.8 harnesses (no CI: samples are clustered within "
+             "functions). **Fns with ≥ 1 pass** = functions with at least one passing harness among all samples. "
+             "**Compile rate** and **edge gain** are over all harnesses (greedy + sampled).")
 
 
 def table(metrics: dict, campaign: dict | None = None, label: str = "") -> str:
     lines = [f"### Results{f' ({label})' if label else ''}", "",
-             "| condition | working harnesses | rate | 95% CI (Wilson) | compile rate | mean edge gain (built) |"
-             + (" campaign cov mean (min–max) |" if campaign else ""),
-             "|---|---|---|---|---|---|" + ("---|" if campaign else "")]
+             "| condition | greedy working | greedy rate | 95% CI (Wilson) | sampled pass rate (T=0.8) | fns with ≥ 1 pass "
+             "| compile rate (all) | mean edge gain (built) |" + (" campaign cov mean (min–max) |" if campaign else ""),
+             "|---|---|---|---|---|---|---|---|" + ("---|" if campaign else "")]
+    warnings = []
     for cond, m in metrics.items():
-        lo, hi = m["wilson95"]
+        g, s = m["greedy"], m["sampled"]
+        lo, hi = g["wilson95"]
         gain = "—" if m["mean_gain_built"] is None else f"{m['mean_gain_built']:.1f}"
-        row = (f"| {cond} | {m['functions_passing']} / {m['functions_attempted']} | {m['working_rate']:.1%} | "
-               f"{lo:.1%}–{hi:.1%} | {m['built']} / {m['harnesses']} ({m['compile_rate']:.0%}) | {gain} |")
+        srate = "—" if s["mean_pass_rate"] is None else f"{s['passing']} / {s['harnesses']} ({s['mean_pass_rate']:.1%})"
+        row = (f"| {cond} | {g['passing']} / {g['functions']} | {g['rate']:.1%} | {lo:.1%}–{hi:.1%} | {srate} | "
+               f"{m['functions_any_pass']} / {m['functions_attempted']} | "
+               f"{m['built']} / {m['harnesses']} ({m['compile_rate']:.0%}) | {gain} |")
         if campaign:
             c = campaign.get(cond)
             row += f" {c['mean_cov']:.1f} ({c['min_cov']}–{c['max_cov']}) |" if c else " — |"
         lines.append(row)
-    lines += ["", CLAIM_NOTE, ""]
+        if m["ungated"]:
+            warnings.append(f"{cond}: {m['ungated']} harness(es) not gated (counted as not passing)")
+        if g["functions_without_greedy"]:
+            warnings.append(f"{cond}: {g['functions_without_greedy']} function(s) have no greedy sample")
+        if not s["balanced"]:
+            warnings.append(f"{cond}: unequal T=0.8 samples per function "
+                            f"({s['per_function_min']}–{s['per_function_max']}); sampled pass rate is pooled")
+    lines += ["", DEFS_NOTE, ""]
+    if warnings:
+        lines += ["**Warnings:**"] + [f"- {w}" for w in warnings] + [""]
+    lines += [CLAIM_NOTE, ""]
     return "\n".join(lines)
 
 

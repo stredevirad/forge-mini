@@ -276,3 +276,37 @@ Goal ≥ 80 train+dev functions. Libraries tried in Kirito's order, stopping onc
 - `forge/report.py`: markdown table (with the pilot-study claim note) and the hand-review sheet (10 per condition, seed 1,
   deterministic regardless of input order). See docs/REVIEW_SHEET.md.
 - CLI demo on stand-in teacher data (`--all-splits`; not an eval): 16/121 functions, compile 43/160. Plumbing only.
+
+## 2026-11-21 Kirito decisions (made BEFORE any held-out generation)
+Evidence: checked at 2026-11-21 17:05 IST, before either change was implemented. main = ee729c2 (M7). Every `*.jsonl` under
+`runs/` and `data/` (15 files) has **0 generation rows** for the 15 frozen held-out functions. The only held-out hits were
+the inventory snapshots `runs/functions.before_m3b.jsonl` and `runs/functions.before_m5fix.jsonl` (function records, not
+generations). No `untuned`, `fewshot`, `tuned` or `teacher_ref` row exists for any held-out function.
+
+### D-2026-11-21-1 — G3 DECIDED: student = Qwen2.5-Coder-1.5B-Instruct (Apache-2.0). No 7B.
+- `config/models.yaml` `student.status: DECIDED`, `student.model: Qwen/Qwen2.5-Coder-1.5B-Instruct`.
+- `train/qlora_config.yaml` `base_model` set to the same model (was OPEN). M8's precondition is met.
+- Made before any held-out generation (evidence above).
+
+### D-2026-11-21-2 — Eval protocol v1.1: 1 greedy + 5 sampled per function (SPEC E4/E6 "changed v1.1")
+- **Why (Kirito):** 15 held-out functions × 1 sample is too few to tell conditions apart.
+- **Sampling** (every eval condition: `untuned`, `fewshot` now; `tuned`, `teacher_ref` later; identical settings):
+  per function, `sample_idx` 0 = greedy (T=0, top_p 1.0) and `sample_idx` 1–5 at T=0.8, `seed = base_seed + sample_idx`
+  (seeds 1–6 with base_seed 1). max_tokens 1200 for both.
+- **Metrics** (per condition, held-out only):
+  1. greedy working-harness rate with a Wilson 95% CI (primary, as before, but on the greedy sample only);
+  2. mean pass rate over the sampled harnesses = passing T=0.8 harnesses ÷ T=0.8 harnesses, **pooled** (with 5 per
+     function it equals the mean of per-function rates); no CI, because samples are clustered within functions;
+  3. number of functions (of 15) with ≥ 1 passing harness among all 6 samples.
+  Compile rate and mean edge gain are now over all harnesses. Ungated harnesses count as not passing and are reported.
+- **Choices I made where the instruction was silent (Kirito may override):** top_p 0.95 for the T=0.8 samples (same as the
+  teacher); a row is "greedy" iff temperature = 0 (no gen.jsonl schema change); `forge.client --samples K` now overrides only
+  the number of T=0.8 eval samples; metrics refuse two different greedy samples for one (condition, function) so mixed runs
+  can't be merged silently.
+- **Files:** `config/models.yaml`, `docs/SPEC.md` (E4 eval line, E6), `forge/client.py` (sample schedule; needed so the
+  protocol is actually generated), `forge/evaluate.py`, `forge/report.py`, `tests/eval/`, `tests/client/`; doc and estimate
+  follow-ups in `scripts/405b_day.sh`, `docs/SERVER_DAY.md`, `docs/PC_HANDOFF.md`. MASTER.md is unchanged; SPEC.md and
+  this file take precedence where they differ from it.
+- **Knock-on effect for Kirito (not changed):** SPEC E6's final campaign runs "each passing harness" 3 × 5 min. With 6 samples
+  per function that can be up to 6× more campaign time than v1. Restricting the campaign to greedy passes would be a
+  further SPEC change, so it's left as is.

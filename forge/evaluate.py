@@ -1,9 +1,15 @@
-"""forge.evaluate — per-condition metrics (SPEC E6) and the eval fuzz-campaign runner.
+"""forge.evaluate — per-condition metrics (SPEC E6, changed v1.1) and the eval fuzz-campaign runner.
 
-Metrics per condition, over the held-out functions attempted:
-  working-harness rate = functions with a passing harness / functions attempted (Wilson 95% CI, raw counts)
-  compile rate         = harnesses that build / harnesses attempted
-  mean edge gain       = mean coverage.gain over harnesses that build
+Eval protocol v1.1 (SPEC E4): per function and condition, 1 greedy sample (T=0, sample_idx 0) + 5 samples at T=0.8.
+A gen row is "greedy" iff its temperature is 0. Metrics per condition, over the held-out functions attempted:
+  greedy working-harness rate = functions whose greedy harness passes / functions with a greedy sample
+                                (primary; Wilson 95% CI, raw counts)
+  sampled mean pass rate      = passing sampled (T>0) harnesses / sampled harnesses generated (pooled; no CI,
+                                because samples are clustered within functions)
+  functions with >= 1 pass    = functions with at least one passing harness (greedy or sampled) / functions attempted
+  compile rate                = harnesses that build / harnesses generated (greedy + sampled)
+  mean edge gain              = mean coverage.gain over harnesses that build
+Ungated rows are counted in the denominators (as not passing) and reported as `ungated`, never silently dropped.
 Campaign: every passing harness, R runs × T seconds each (default 3 × 300 s), sandboxed, resumable,
 all conditions on the same machine; reports mean and min–max final coverage per condition.
 
@@ -36,37 +42,69 @@ def read_jsonl(paths: list[str]) -> list[dict]:
     return rows
 
 
+def is_greedy(row: dict) -> bool:
+    """Eval protocol v1.1: the greedy sample is the one at temperature 0 (sample_idx 0)."""
+    return float(row["temperature"]) == 0.0
+
+
 def metrics(gen: list[dict], gate: list[dict], heldout_only: bool = True, functions: list[dict] | None = None) -> dict:
     q = {r["sample_id"]: r for r in gate}
     held = None
     if heldout_only and functions is not None:
         held = {f["fn_id"] for f in functions if f["split"] == "heldout"}
-    by_cond: dict[str, dict] = defaultdict(lambda: {"fns": set(), "fn_pass": set(), "harnesses": 0, "built": 0,
+    by_cond: dict[str, dict] = defaultdict(lambda: {"fns": set(), "greedy": {}, "sampled": defaultdict(lambda: [0, 0]),
+                                                    "fn_any_pass": set(), "harnesses": 0, "built": 0,
                                                     "gains": [], "ungated": 0})
+    seen: set[str] = set()
     for r in gen:
         if held is not None and r["fn_id"] not in held:
             continue
+        if r["sample_id"] in seen:          # the same record passed in twice (e.g. two copies of a file)
+            continue
+        seen.add(r["sample_id"])
+        fn = r["fn_id"]
         c = by_cond[r["condition"]]
-        c["fns"].add(r["fn_id"])
+        c["fns"].add(fn)
         c["harnesses"] += 1
         g = q.get(r["sample_id"])
+        passed = g is not None and g["verdict"] == "pass"
+        if is_greedy(r):
+            if fn in c["greedy"]:
+                raise ValueError(f"two different greedy samples for {r['condition']} {fn}: mixed runs? "
+                                 f"({c['greedy'][fn][0][:12]} vs {r['sample_id'][:12]})")
+            c["greedy"][fn] = (r["sample_id"], passed)
+        else:
+            c["sampled"][fn][0] += 1
+            c["sampled"][fn][1] += int(passed)
         if g is None:
             c["ungated"] += 1
             continue
         if g["build"]["ok"]:
             c["built"] += 1
             c["gains"].append(g["coverage"]["gain"])
-        if g["verdict"] == "pass":
-            c["fn_pass"].add(r["fn_id"])
+        if passed:
+            c["fn_any_pass"].add(fn)
     out = {}
     for cond, c in sorted(by_cond.items()):
-        n, k = len(c["fns"]), len(c["fn_pass"])
-        lo, hi = wilson_interval(k, n)
-        out[cond] = {"functions_attempted": n, "functions_passing": k, "working_rate": k / n if n else 0.0,
-                     "wilson95": [lo, hi], "harnesses": c["harnesses"], "built": c["built"],
-                     "compile_rate": c["built"] / c["harnesses"] if c["harnesses"] else 0.0,
-                     "mean_gain_built": statistics.fmean(c["gains"]) if c["gains"] else None,
-                     "ungated": c["ungated"]}
+        ng = len(c["greedy"])
+        kg = sum(p for _, p in c["greedy"].values())
+        lo, hi = wilson_interval(kg, ng)
+        ns = sum(v[0] for v in c["sampled"].values())
+        ks = sum(v[1] for v in c["sampled"].values())
+        per_fn = sorted(v[0] for v in c["sampled"].values())
+        out[cond] = {
+            "functions_attempted": len(c["fns"]),
+            "greedy": {"functions": ng, "passing": kg, "rate": kg / ng if ng else 0.0, "wilson95": [lo, hi],
+                       "functions_without_greedy": len(c["fns"]) - ng},
+            "sampled": {"harnesses": ns, "passing": ks, "mean_pass_rate": ks / ns if ns else None,
+                        "functions": len(per_fn), "per_function_min": per_fn[0] if per_fn else 0,
+                        "per_function_max": per_fn[-1] if per_fn else 0,
+                        "balanced": len(set(per_fn)) <= 1 and len(per_fn) in (0, len(c["fns"]))},
+            "functions_any_pass": len(c["fn_any_pass"]),
+            "harnesses": c["harnesses"], "built": c["built"],
+            "compile_rate": c["built"] / c["harnesses"] if c["harnesses"] else 0.0,
+            "mean_gain_built": statistics.fmean(c["gains"]) if c["gains"] else None,
+            "ungated": c["ungated"]}
     return out
 
 
