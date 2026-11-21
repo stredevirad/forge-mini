@@ -310,3 +310,30 @@ generations). No `untuned`, `fewshot`, `tuned` or `teacher_ref` row exists for a
 - **Knock-on effect for Kirito (not changed):** SPEC E6's final campaign runs "each passing harness" 3 × 5 min. With 6 samples
   per function that can be up to 6× more campaign time than v1. Restricting the campaign to greedy passes would be a
   further SPEC change, so it's left as is.
+
+## M8 real baselines on the laptop (2026-11-21)
+- **Prompt frozen** before any held-out generation: annotated git tag `harness_v1` → f00ba9f (prompts/harness_v1.md,
+  prompts/fewshot_v1, sampling config). `run_baselines.sh` refuses to run if those files differ from the tag.
+- **Few-shot (fewshot_v1):** 3 examples, ONLY training-library `good.c` fixtures used verbatim as the assistant turn,
+  each with the harness_v1 user prompt built from its own function record: cjson `cJSON_Parse`, inih `ini_parse_string`,
+  libyaml `yaml_parser_parse` (all `train` split). `forge/fewshot.py` refuses held-out or non-good fixtures at build and
+  load time. The few-shot turns come between the system message and the task (same task text as `untuned`).
+  The cjson/inih fixtures include `<stdlib.h>` rather than `<stddef.h>`. They're used verbatim (they pass the gate).
+- **Student GGUF (my choice; Kirito may override):** not the official Qwen GGUF. I downloaded the pinned HF snapshot
+  Qwen/Qwen2.5-Coder-1.5B-Instruct @ 2e1fd397ee46e1388853d2af2c993145b0f1098a (every file verified, 3.09 GB; models total
+  now ≈ 5.2 GB < 12 GB) and converted it with `train/export_gguf.sh` (f16 → Q4_K_M, llama.cpp 4783b114) →
+  `models/student/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`, SHA-256 6caaa27eaf7b5f01d2ee0b75222deb3d4c1b9f21252fac0b61b077f75be08b87
+  (986 MB). Reason: the tuned model must go through export_gguf.sh, so untuned/fewshot vs tuned then differ only by the
+  adapter, not by a different conversion or quantisation mix. The same snapshot is the training base (M6b pins it).
+- **Server:** `llama-server --jinja -c 8192 -np 2 -t 8` (unchanged from M5). Longest few-shot prompt 1,956 tokens
+  + 1,200 max out < 4,096 per slot, so nothing is truncated. A 1-function **dev** plumbing smoke (not held-out) ran before the tag.
+- **Run:** 17:27–17:49 IST. 15 held-out × 6 × 2 = 180 requests, 0 retries. All 180 gated (4 workers, server stopped,
+  Rule 16), 0 infra errors, schema-valid. Results: docs/results/m8_baselines.md; review sheet: docs/results/m8_review_sheet.md.
+- **Results (laptop CPU, prompt v1):** greedy 0/15 for both conditions (Wilson 0–20.4%). Sampled: untuned 0/75, fewshot
+  2/75 (2.7%). Functions with ≥ 1 pass: untuned 0/15, fewshot 2/15 (libcsv csv_write, csv_write2, T=0.8 samples,
+  cov 13–14). Compile rate 16/90 vs 19/90. Build errors dominate (69 and 71 of 90), mostly undeclared standard-library
+  functions (missing includes; clang 23 rejects implicit declarations). cmp builds 5–6/60.
+- **Rule 5:** after seeing these results nothing in the prompt, few-shot set, gate or sampling was changed. Any change
+  must bump `prompt_version` and re-run both conditions.
+- **Throughput:** untuned 25.7 tok/s aggregate (12.9 per request, 2 slots); fewshot 17.0 aggregate (8.5 per request; the
+  prefix cache leaves ~340 new prompt tokens per function at ~84 tok/s prefill). MASTER's estimate was ~30 tok/s.
