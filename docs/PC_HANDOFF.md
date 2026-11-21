@@ -26,7 +26,7 @@ Only `teacher`-condition passes from train/dev functions are kept; held-out func
 ```
 python3 -m venv .venv-gpu
 .venv-gpu/bin/pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124   # CUDA build: PC only
-.venv-gpu/bin/pip install -r requirements-train.txt bitsandbytes==0.44.1
+.venv-gpu/bin/pip install -r requirements-train.txt          # includes bitsandbytes==0.50.2 (GPU only)
 .venv-gpu/bin/python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name())"
 ```
 
@@ -37,8 +37,9 @@ python3 -m venv .venv-gpu
 .venv-gpu/bin/python train/train_qlora.py --train data/dataset/train.jsonl --val data/dataset/val.jsonl \
     --out runs/train/<student>-v1
 ```
-- Hyper-parameters: `train/qlora_config.yaml` (r=16, alpha=32, 3 epochs, lr 2e-4 cosine, 4-bit NF4, bf16; fp16 on GPUs
-  without native bf16, i.e. compute capability < 8). The run writes `summary.json` (precision, versions, losses).
+- Hyper-parameters: `train/qlora_config.yaml` (r=16, alpha=32, 3 epochs, lr 2e-4 cosine, 4-bit NF4, bf16). On GPUs
+  without native bf16 (compute capability < 8, e.g. T4): float16 compute dtype + fp16 mixed precision with dynamic
+  loss scaling. The run writes `summary.json` (precision, compute dtype, loss scaling, versions, losses).
 - The loss is computed on the assistant turn only. Without CUDA the script stops with `NotImplementedError: requires GPU PC`.
 
 ## 5. Export to GGUF and serve
@@ -63,10 +64,10 @@ Same QLoRA config and the same training code as step 4: the notebook embeds `tra
 (`make colab-notebook`); a test fails if it drifts from those two files. **Not yet run on a GPU**: only parsing and
 the CPU data-loading cells were tested on the laptop.
 
-**Precision on a T4:** the T4 (compute capability 7.5) has no native bf16, so `gpu_train` uses fp16 there for the
-4-bit compute dtype and mixed precision. On bf16-capable GPUs (capability ≥ 8) nothing changes. All other
-hyper-parameters are the config's. `summary.json` records the precision, GPU, package versions and the SHA-256 of
-both data files.
+**Precision on a T4:** the T4 (compute capability 7.5) has no native bf16, so `gpu_train` uses float16 there for the
+4-bit compute dtype and fp16 mixed precision with dynamic loss scaling (GradScaler; checked before training starts).
+On bf16-capable GPUs (capability ≥ 8) nothing changes. All other hyper-parameters are the config's. `summary.json`
+records the precision, compute dtype, loss scaling, GPU, package versions and the SHA-256 of both data files.
 
 1. **On the laptop or PC:** build the dataset (step 2) and check it:
    ```

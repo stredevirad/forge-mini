@@ -7,6 +7,17 @@ corpus/generated/
 *.gguf
 *.safetensors
 *.bin
+# weights / adapters / training outputs anywhere in the tree (M6b cleanup)
+*.pt
+*.pth
+*.ckpt
+*.part
+adapter/
+adapter_model.*
+*-adapter.zip
+checkpoint-*/
+forge_out/
+forge_data/
 *.o
 *.a
 *.so

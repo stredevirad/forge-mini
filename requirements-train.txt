@@ -1,4 +1,5 @@
-# M6 laptop training-prep deps (CPU smoke path + GGUF export). Pinned. No CUDA, no bitsandbytes here.
+# Training deps, pinned. Laptop (.venv-train): CPU smoke path + GGUF export. GPU PC and Colab/Kaggle: QLoRA.
+# bitsandbytes is GPU-only: setup/train_env.sh skips it on the laptop; PC_HANDOFF and the Colab notebook install it.
 transformers==4.46.3
 peft==0.13.2
 accelerate==1.1.1
@@ -11,3 +12,4 @@ numpy==1.26.4
 jsonschema==4.23.0
 PyYAML==6.0.2
 pytest==8.3.3
+bitsandbytes==0.50.2   # GPU QLoRA only (4-bit NF4); needs torch>=2.4,<3. See DECISIONS 2026-11-21 'bitsandbytes'.

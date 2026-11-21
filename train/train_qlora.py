@@ -3,7 +3,7 @@
 REQUIRES GPU — the real run is NOT run on the laptop (MASTER M6). On a machine without CUDA the default
 path fails loudly. The same GPU path also runs on a free Colab/Kaggle T4 via train/colab_train.ipynb (M6b).
 GPUs without native bf16 (compute capability < 8, e.g. the T4) use fp16 for the 4-bit compute dtype and mixed
-precision; every other setting is unchanged (see pick_precision). The run writes <out>/summary.json.
+precision with dynamic loss scaling; every other setting is unchanged (see precision_plan). The run writes <out>/summary.json.
 `--cpu-smoke` runs plain LoRA (fp32, no 4-bit) on a tiny model and a handful of examples to prove the data format
 and training loop work.
 
@@ -132,6 +132,31 @@ def pick_precision(capability: tuple[int, int]) -> str:
     return "bf16" if capability[0] >= 8 else "fp16"
 
 
+def precision_plan(capability: tuple[int, int], quant: dict) -> dict:
+    """Precision settings for gpu_train (pure; no torch needed, so it is unit-tested on the laptop).
+
+    bf16 GPUs: the config's bnb_4bit_compute_dtype + bf16 autocast (no loss scaling needed).
+    fp16 GPUs (T4): bnb_4bit_compute_dtype float16 (NEVER bfloat16) + fp16 autocast with dynamic loss scaling
+    (the Trainer's accelerate GradScaler; checked by check_fp16_ready before training starts).
+    """
+    if pick_precision(capability) == "bf16":
+        return {"precision": "bf16", "compute_dtype": str(quant["bnb_4bit_compute_dtype"]), "bf16": True, "fp16": False,
+                "loss_scaling": False}
+    return {"precision": "fp16", "compute_dtype": "float16", "bf16": False, "fp16": True, "loss_scaling": True}
+
+
+def check_fp16_ready(model, trainer, plan: dict) -> None:
+    """fp16 mixed precision needs dynamic loss scaling (a GradScaler) and fp32 trainable (LoRA) weights, or
+    gradients underflow / GradScaler refuses to unscale fp16 gradients. Fail before any GPU time is spent."""
+    if not plan["fp16"]:
+        return
+    if getattr(getattr(trainer, "accelerator", None), "scaler", None) is None:
+        raise RuntimeError("fp16 mixed precision without a GradScaler: loss scaling is off")
+    bad = [n for n, p in model.named_parameters() if p.requires_grad and str(p.dtype) != "torch.float32"]
+    if bad:
+        raise RuntimeError(f"fp16 AMP needs fp32 trainable weights; {len(bad)} are not (e.g. {bad[0]})")
+
+
 def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> int:
     import torch
     if not torch.cuda.is_available():
@@ -144,9 +169,9 @@ def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> in
     from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer,
                               TrainingArguments)
     q, lc, t = cfg["quantization"], cfg["lora"], cfg["training"]
-    cap = torch.cuda.get_device_capability(0)
-    precision = pick_precision(cap)
-    compute_dtype = getattr(torch, q["bnb_4bit_compute_dtype"]) if precision == "bf16" else torch.float16
+    cap = tuple(torch.cuda.get_device_capability(0))
+    plan = precision_plan(cap, q)
+    compute_dtype = getattr(torch, plan["compute_dtype"])     # float16 on a T4, the config's dtype on bf16 GPUs
     t0 = time.monotonic()
     rev = cfg.get("base_revision")      # pinned HF snapshot (ignored for a local directory)
     tok = AutoTokenizer.from_pretrained(cfg["base_model"], revision=rev)
@@ -164,11 +189,12 @@ def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> in
                              lr_scheduler_type=t["lr_scheduler"], warmup_ratio=t["warmup_ratio"],
                              per_device_train_batch_size=t["per_device_batch_size"],
                              gradient_accumulation_steps=t["grad_accum"], seed=t["seed"],
-                             bf16=precision == "bf16", fp16=precision == "fp16",
+                             bf16=plan["bf16"], fp16=plan["fp16"],
                              eval_strategy="steps" if va else "no", eval_steps=t["eval_every_steps"],
                              save_steps=t["save_every_steps"], logging_steps=10, report_to=[])
     trainer = Trainer(model=model, args=args, train_dataset=tr, eval_dataset=va,
                       data_collator=lambda b: collate(b, tok.pad_token_id or 0))
+    check_fp16_ready(model, trainer, plan)                    # loss scaling on + fp32 LoRA weights (fp16 only)
     res = trainer.train()
     ev = trainer.evaluate() if va else {}
     model.save_pretrained(out / "adapter")
@@ -178,8 +204,9 @@ def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> in
         bnb_version = bitsandbytes.__version__
     except Exception:   # noqa: BLE001 — version is informational only
         bnb_version = None
-    summary = {"mode": "gpu-qlora", "base_model": cfg["base_model"], "base_revision": rev, "precision": precision,
-               "compute_dtype": str(compute_dtype).replace("torch.", ""), "gpu": torch.cuda.get_device_name(0),
+    summary = {"mode": "gpu-qlora", "base_model": cfg["base_model"], "base_revision": rev, "precision": plan["precision"],
+               "compute_dtype": str(compute_dtype).replace("torch.", ""), "loss_scaling": plan["loss_scaling"],
+               "gpu": torch.cuda.get_device_name(0),
                "capability": list(cap), "train_examples": len(tr), "val_examples": len(va) if va else 0,
                "truncated": {"train": tr.truncated, "val": va.truncated if va else 0},
                "global_steps": res.global_step, "train_loss": res.training_loss, "eval_loss": ev.get("eval_loss"),

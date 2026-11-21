@@ -363,3 +363,54 @@ generations). No `untuned`, `fewshot`, `tuned` or `teacher_ref` row exists for a
   pinned 1.5B tokenizer). A poisoned dataset with a libcsv row is refused. `pick_precision` (7.5→fp16, 8.x/9.x→bf16).
   The GPU path still fails loudly without CUDA. **Not run on a GPU**: the install, train and download cells are untested.
 - Steps for Kirito: docs/PC_HANDOFF.md "M6b".
+
+## M6b cleanup (2026-11-21, Kirito)
+### fp16 path (T4): float16 compute dtype + loss scaling, enforced and tested
+- `train/train_qlora.py` now derives every precision setting from one pure function, `precision_plan(capability, quant)`.
+  - Capability ≥ 8: the config's `bnb_4bit_compute_dtype` (bfloat16) + bf16 autocast.
+  - Capability < 8 (T4 7.5): `bnb_4bit_compute_dtype` **float16** (never bfloat16) + fp16 autocast with **dynamic loss
+    scaling**. The scaler is the GradScaler that the HF Trainer's accelerate backend creates for `fp16=True`.
+- New guard `check_fp16_ready` runs after the Trainer is built and before `train()`. It stops with an error if fp16 is on
+  but no GradScaler exists (loss scaling off), or if any trainable (LoRA) weight isn't fp32. The second case would make
+  GradScaler fail to unscale fp16 gradients. `summary.json` now also records `compute_dtype` and `loss_scaling`.
+- Tests in `tests/train/test_fp16_path.py`:
+  - T4 plan = float16 compute dtype + fp16 + loss scaling, even though the config asks for bfloat16;
+  - capability 8.x/9.x keeps bf16;
+  - the guard raises with no scaler or an fp16 trainable weight;
+  - `gpu_train` itself runs in `.venv-train` against a faked T4 (and faked HF/PEFT classes). It passes
+    `torch.float16` to `BitsAndBytesConfig` and `fp16=True, bf16=False` to `TrainingArguments`, and refuses to
+    train when the scaler is missing. A faked A100 keeps `torch.bfloat16` / bf16.
+- The notebook embeds the script verbatim, so it gets the same code; regenerated. Still not run on a real GPU.
+
+### D-2026-11-21-3 — bitsandbytes 0.50.2 (not 0.44.1) for the GPU QLoRA path
+- **Was:** PC_HANDOFF installed `bitsandbytes==0.44.1` ad hoc, and the M6b notebook pinned 0.50.2. Two versions for one code path.
+- **Now:** one pin, `bitsandbytes==0.50.2` in `requirements-train.txt`. PC_HANDOFF uses `-r requirements-train.txt`. The
+  notebook builder reads every version it installs from that file (a test checks this), so they can't drift.
+- **Why 0.50.2:**
+  1. Colab/Kaggle keep their own CUDA torch, which in Nov 2026 is far newer than the Sept-2024 0.44.1 release; 0.44.1
+     was never built or tested against those CUDA runtimes.
+  2. 0.50.2 is the current release (PyPI, checked 2026-11-21). Its only hard requirement is `torch>=2.4,<3`, which both
+     the PC's pinned torch 2.5.1+cu124 and the platforms' torch satisfy.
+  3. One version on the PC and on Colab means a T4 run and a PC run use the same 4-bit kernels.
+  - **Not verified on a GPU yet** (no GPU here). T4/Turing support is expected but unconfirmed; the first Colab run
+    confirms it, and `summary.json` records the version actually used.
+- **Laptop:** bitsandbytes is GPU-only. `setup/train_env.sh` filters it out, so the CPU `.venv-train` stays as it is
+  (nothing was installed now). Installing it on the laptop wouldn't pull a CUDA torch (its torch>=2.4 is already met by
+  2.5.1+cpu), but there's no reason to.
+
+### Repo hygiene audit
+- `git ls-files | xargs du -ch | tail -1` → **880K**. No weights, GGUF, safetensors, archives or build outputs are tracked.
+  The largest tracked file is MASTER.md (40 KB); the remote repo is 323 KB.
+- `git count-objects -vH` → 14,814 loose objects, 116.53 MiB, 0 packs. That's **not tracked content**: 13,599
+  **unreachable** blobs (~237 MB uncompressed) were left behind by the M3b incident (`git add -A` staged `.venv-train/`;
+  the commit was killed). They were never committed or pushed, and git will prune them on its own after the default
+  2-week expiry. `git gc --prune=now` would free ~116 MiB now; not run, because it permanently deletes local objects
+  (Kirito's call).
+- `.gitignore` already covered `models/`, `data/`, `runs/`, `*.gguf`, `*.safetensors`, `*.bin`, `third_party/`. It now
+  also covers `*.pt`, `*.pth`, `*.ckpt`, `*.part`, `adapter/`, `adapter_model.*`, `*-adapter.zip`, `checkpoint-*/`,
+  `forge_out/` and `forge_data/` (notebook outputs). Checked with `git check-ignore` on 11 sample paths. No tracked file
+  matches an ignore rule.
+- Scratch removed: the `/root/forge-mini-m6b` worktree (branch `m6b-colab` already squash-merged as #13, tree identical
+  to main; its 5 symlinks were unlinked first so nothing outside it was touched). `/root/m6b-draft` was moved to the
+  trash (`gio trash`; recoverable from ~/.local/share/Trash). Its 4 files were older drafts of code that's in main in a
+  newer form; the only draft-only lines were 3 that main later fixed. The local branch `m6b-colab` is kept (no branch deletions).

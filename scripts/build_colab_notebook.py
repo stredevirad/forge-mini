@@ -21,11 +21,24 @@ NB = ROOT / "train" / "colab_train.ipynb"
 CONFIG = ROOT / "train" / "qlora_config.yaml"
 SCRIPT = ROOT / "train" / "train_qlora.py"
 RUN_NAME = "qwen2.5-coder-1.5b-forge-v1"
-# Same versions as requirements-train.txt where they exist. torch is NOT installed: Colab/Kaggle ship a CUDA build and
-# replacing it is slow and fragile. bitsandbytes is newer than PC_HANDOFF's 0.44.1 because 0.44.1 predates the CUDA
-# versions Colab/Kaggle ship in late 2026; versions actually used are written to summary.json.
-PINS = ["transformers==4.46.3", "peft==0.13.2", "accelerate==1.1.1", "safetensors==0.4.5", "tokenizers==0.20.3",
-        "bitsandbytes==0.50.2", "PyYAML==6.0.2"]
+# Packages the notebook installs; versions come ONLY from requirements-train.txt (single source of truth, also used by
+# the GPU PC). torch is NOT installed: Colab/Kaggle ship a CUDA build and replacing it is slow and fragile. numpy etc.
+# are left at the platform's versions (downgrading numpy there breaks preinstalled packages). Versions actually used
+# are written to summary.json.
+NOTEBOOK_PACKAGES = ["transformers", "peft", "accelerate", "safetensors", "tokenizers", "bitsandbytes", "PyYAML"]
+
+
+def pins() -> list[str]:
+    req = {}
+    for line in (ROOT / "requirements-train.txt").read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "==" in line:
+            name, ver = line.split("==", 1)
+            req[name.strip().lower()] = f"{name.strip()}=={ver.strip()}"
+    missing = [p for p in NOTEBOOK_PACKAGES if p.lower() not in req]
+    if missing:
+        raise SystemExit(f"requirements-train.txt has no pin for {missing}")
+    return [req[p.lower()] for p in NOTEBOOK_PACKAGES]
 
 
 def md(text: str, tags: list[str] | None = None) -> dict:
@@ -75,15 +88,17 @@ What it does, top to bottom (**Run all**):
   `train.jsonl` + `val.jsonl` as a Dataset (Add input). The notebook finds them under `/kaggle/input`.
 - Upload only `data/dataset/train.jsonl` and `val.jsonl` from `make dataset`. They hold training-library functions
   only; the notebook refuses any row from a held-out library ({', '.join(heldout_libs())}).
-- **Precision:** a T4 has no native bf16, so the script uses fp16 for the 4-bit compute dtype and mixed precision
-  there (bf16 on GPUs with compute capability ≥ 8). Every other setting is the config's. `summary.json` records it.
+- **Precision:** a T4 has no native bf16, so the script uses **float16** for the 4-bit compute dtype and fp16 mixed
+  precision **with dynamic loss scaling** (it stops before training if the GradScaler is missing or the LoRA weights
+  aren't fp32). GPUs with compute capability ≥ 8 keep the config's bf16. Every other setting is the config's.
+  `summary.json` records precision, compute dtype and loss scaling.
 """),
         code(f"""
 # 1. GPU check + pinned packages. torch is the platform's CUDA build; never reinstall it here.
 import os, subprocess, sys
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")   # Kaggle 2×T4: one GPU only (no DataParallel over a 4-bit model)
 RUN_NAME = {RUN_NAME!r}
-PINS = {PINS!r}
+PINS = {pins()!r}
 import torch
 assert torch.cuda.is_available(), "No GPU. Colab: Runtime → Change runtime type → T4 GPU. Kaggle: Accelerator → GPU T4."
 print("torch", torch.__version__, "CUDA", torch.version.cuda, "|", torch.cuda.get_device_name(0),

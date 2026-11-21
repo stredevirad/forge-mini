@@ -20,6 +20,7 @@
 | G3 + eval v1.1 | PASS | 2026-11-21: student = Qwen2.5-Coder-1.5B-Instruct; eval = 1 greedy + 5 @ T=0.8 per fn (before any held-out generation) |
 | M8 | PASS | 180/180 gated; greedy 0/15 both; fewshot 2/75 sampled (2 fns), untuned 0/75; tag harness_v1 |
 | M6b | PASS | train/colab_train.ipynb (generated, verbatim config+script); CPU data-loading test only, not run on a GPU |
+| M6b cleanup | PASS | fp16 path: float16 compute + loss scaling (guarded, tested); bnb 0.50.2 pinned in requirements-train.txt; repo audit; scratch removed |
 
 ## Run reports
 
@@ -127,3 +128,11 @@ FORGE-Mini · M6b Colab notebook · PASS (laptop checks only)
 - train_qlora.py gpu_train: fp16 fallback when no native bf16 (T4), pinned base_revision 2e1fd397, summary.json.
 - tests/train 6/6: parses, verbatim + current, data cells run on CPU with stand-in data (14/4 rows), held-out row refused, precision rule, GPU path fails loudly.
 - Not run on a GPU. Steps in docs/PC_HANDOFF.md "M6b". `make test` 119/119.
+
+### 2026-11-21 — M6b cleanup
+FORGE-Mini · M6b cleanup · PASS
+- fp16 path (T4): precision_plan → float16 compute dtype + fp16 with dynamic loss scaling; check_fp16_ready stops before train() if there's no GradScaler or the LoRA weights aren't fp32. tests/train/test_fp16_path.py (faked-T4 gpu_train run included).
+- bitsandbytes==0.50.2 pinned once in requirements-train.txt (PC_HANDOFF + notebook read it; the laptop env skips it). Reason in DECISIONS D-2026-11-21-3.
+- Audit: tracked files 880K, no weights/binaries tracked; remote 323 KB. .git 118 MB = 116 MiB unreachable loose blobs from the M3b staging incident (never pushed; gc not run). .gitignore extended (adapters, checkpoints, notebook outputs).
+- Disk 8.9 GB = models 5.8G, runs 1.5G, .venv-train 1.1G, third_party 428M, .git 118M, .venv 95M.
+- Removed: /root/forge-mini-m6b worktree; /root/m6b-draft moved to the trash (nothing missing from main).
