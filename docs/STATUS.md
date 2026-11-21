@@ -18,7 +18,8 @@
 | M6 | PASS | dataset builder, CPU LoRA smoke on 0.5B, GGUF export loads in llama-server |
 | M7 | PASS | wilson/evaluate/report + campaign runner; make test-eval 10/10 |
 | G3 + eval v1.1 | PASS | 2026-11-21: student = Qwen2.5-Coder-1.5B-Instruct; eval = 1 greedy + 5 @ T=0.8 per fn (before any held-out generation) |
-| M8 | next (G3 met) | |
+| M8 | PASS | 180/180 gated; greedy 0/15 both; fewshot 2/75 sampled (2 fns), untuned 0/75; tag harness_v1 |
+| M6b | next | Colab/Kaggle T4 notebook |
 
 ## Run reports
 
@@ -110,3 +111,12 @@ FORGE-Mini · G3 + eval protocol v1.1 · PASS
 - Eval v1.1: per fn 1 greedy (T=0) + 5 @ T=0.8, seed = base + sample_idx. Metrics: greedy rate + Wilson, pooled sampled pass rate, fns with ≥1 pass.
 - Both recorded in DECISIONS before any held-out generation (0 held-out gen rows in runs/ and data/).
 - `make test` 109/109 (secret 16, sandbox 14, pytest 79; new known-answer tests in tests/eval and tests/client).
+
+### 2026-11-21 — M8 real baselines (laptop CPU, prompt v1)
+FORGE-Mini · M8 baselines · PASS
+- `scripts/run_baselines.sh` (unit forge-m8-baselines, 17:27–17:49): 15 held-out × (1 greedy + 5 @ T=0.8) × {untuned, fewshot} = 180, all gated, schema-valid.
+- Greedy: 0/15 both (Wilson 0–20.4%). Sampled pass: untuned 0/75, fewshot 2/75. Fns with ≥1 pass: 0/15 vs 2/15 (libcsv csv_write, csv_write2).
+- Compile 16/90 vs 19/90; build errors dominate (undeclared stdlib functions). cmp builds 5–6/60.
+- Student GGUF from pinned HF snapshot 2e1fd397 via export_gguf.sh (SHA-256 in config/student.local.yaml). Prompt frozen at tag harness_v1.
+- Throughput: 25.7 tok/s aggregate untuned, 17.0 fewshot (12.9 / 8.5 per request).
+- `make test` 113/113.

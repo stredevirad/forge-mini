@@ -1,0 +1,20 @@
+# M8 student server (G3, Kirito 2026-11-21): Qwen2.5-Coder-1.5B-Instruct, untuned, served locally by llama.cpp.
+# The GGUF is made with the SAME pipeline the tuned model will go through (train/export_gguf.sh: HF safetensors ->
+# convert_hf_to_gguf.py f16 -> llama-quantize Q4_K_M, pinned llama.cpp), so untuned/fewshot vs tuned differ only by the
+# adapter. Not the official Qwen GGUF (different conversion/quant mix). Rebuild:
+#   train/export_gguf.sh --base models/Qwen2.5-Coder-1.5B-Instruct --out models/student/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+adapter: openai
+base_url: http://127.0.0.1:8080/v1
+student: Qwen/Qwen2.5-Coder-1.5B-Instruct
+model_id: qwen2.5-coder-1.5b-instruct-q4_k_m-forge
+base_revision: 2e1fd397ee46e1388853d2af2c993145b0f1098a   # HF snapshot, every file verified (scripts/fetch_hf_snapshot.py)
+model_file: models/student/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+model_sha256: 6caaa27eaf7b5f01d2ee0b75222deb3d4c1b9f21252fac0b61b077f75be08b87
+llamacpp_commit: 4783b1145c7073bb809f4c282ff4853cbfe42954
+server: "llama-server --jinja -c 8192 -np 2 -t 8 (scripts/serve_local.sh); max few-shot prompt 1956 tokens + 1200 out < 4096 per slot"
+endpoint: local-llamacpp
+timeout_s: 900
+max_retries: 4
+backoff_base_s: 2
+concurrency: 2          # matches llama-server -np 2
+rpm: 0

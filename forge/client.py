@@ -153,15 +153,18 @@ def sample_schedule(condition: str, sampling: dict, samples: int | None = None) 
     return [ev["greedy"]] + [ev["sampled"]] * k
 
 
-def plan(records: list[dict], condition: str, sampling: dict, cfg: dict, samples: int | None) -> list[dict]:
+def plan(records: list[dict], condition: str, sampling: dict, cfg: dict, samples: int | None,
+         fewshot: list[dict] | None = None) -> list[dict]:
     if condition not in CONDITIONS:
         raise ValueError(f"unknown condition {condition}")
+    if (condition == "fewshot") != (fewshot is not None):
+        raise ValueError("few-shot examples are required for, and only for, condition `fewshot`")
     schedule = sample_schedule(condition, sampling, samples)
     jobs = []
     for rec in records:
         if condition == "teacher" and rec["split"] == "heldout":
             raise PermissionError(f"Rule 5: held-out function {rec['fn_id']} cannot be used for teacher (training) data")
-        msgs = build_messages(rec)
+        msgs = build_messages(rec, fewshot=fewshot)
         psha = prompt_sha256(msgs)
         for idx, s in enumerate(schedule):
             seed = int(sampling.get("base_seed", 1)) + idx
@@ -262,7 +265,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     sampling = yaml.safe_load((ROOT / "config" / "models.yaml").read_text())["sampling"]
     records = [json.loads(l) for l in Path(a.functions).read_text().splitlines()]
-    jobs = plan(select(records, a.split, a.fn_id, a.limit), a.condition, sampling, cfg, a.samples)
+    fewshot = None
+    if a.condition == "fewshot":   # M8: training-library good.c fixtures only (forge/fewshot.py re-checks on load)
+        from forge.fewshot import load as load_fewshot
+        fewshot = load_fewshot()
+    jobs = plan(select(records, a.split, a.fn_id, a.limit), a.condition, sampling, cfg, a.samples, fewshot)
     stats = run(jobs, cfg, a.condition, Path(a.out))
     tps = stats["tokens_out"] / stats["gen_seconds"] if stats["gen_seconds"] else 0
     stats["tokens_per_s_per_request"] = round(tps, 2)
