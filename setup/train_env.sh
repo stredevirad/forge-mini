@@ -10,7 +10,9 @@ echo "start $(date -Iseconds)"
 [[ -x .venv-train/bin/python ]] || python3 -m venv .venv-train
 .venv-train/bin/pip install --progress-bar off --upgrade pip==24.3.1
 .venv-train/bin/pip install --progress-bar off -r requirements-torch.txt
-.venv-train/bin/pip install --progress-bar off -r requirements-train.txt
+# bitsandbytes is for the GPU QLoRA path only: never installed in the laptop's CPU env (MASTER Rule 10 spirit)
+grep -v '^bitsandbytes' requirements-train.txt > runs/requirements-train.laptop.txt
+.venv-train/bin/pip install --progress-bar off -r runs/requirements-train.laptop.txt
 .venv-train/bin/python - <<'PY'
 import torch, transformers, peft
 assert not torch.cuda.is_available() and "+cpu" in torch.__version__, torch.__version__

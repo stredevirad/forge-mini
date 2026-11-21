@@ -133,3 +133,17 @@ def test_gpu_path_still_fails_loudly_without_cuda(tmp_path):
                         "--out", str(tmp_path / "out")], capture_output=True, text=True, timeout=300,
                        env={**os.environ, "CUDA_VISIBLE_DEVICES": ""})
     assert r.returncode != 0 and "NotImplementedError: requires GPU PC" in r.stderr
+
+
+def test_pins_come_from_requirements_train():
+    req = {l.split("==")[0].strip().lower(): l.split("#")[0].strip() for l in
+           (ROOT / "requirements-train.txt").read_text().splitlines() if "==" in l and not l.startswith("#")}
+    code = next(src(c) for c in cells() if "PINS = " in src(c))
+    pins = ast.literal_eval(code.split("PINS = ", 1)[1].split("\n", 1)[0])
+    assert pins and all(p == req[p.split("==")[0].lower()] for p in pins)
+    assert "bitsandbytes==0.50.2" in pins and "torch" not in req and not any(p.startswith("torch") for p in pins)
+
+
+def test_laptop_train_env_skips_bitsandbytes():
+    sh = (ROOT / "setup" / "train_env.sh").read_text()
+    assert "grep -v '^bitsandbytes' requirements-train.txt" in sh and "-r requirements-train.txt\n" not in sh
