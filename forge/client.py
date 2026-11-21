@@ -132,18 +132,38 @@ def load_done(out: Path) -> set[str]:
     return done
 
 
+def sample_schedule(condition: str, sampling: dict, samples: int | None = None) -> list[dict]:
+    """Per-function list of sampling settings, one entry per sample_idx (0, 1, ...).
+
+    teacher: samples_per_fn draws of `teacher`.
+    eval conditions (SPEC E4 v1.1): sample_idx 0 = `eval.greedy` (T=0), then `eval.sampled.samples_per_fn` draws
+    of `eval.sampled` (T=0.8). `samples` overrides the teacher count, or the number of sampled (T>0) eval draws.
+    """
+    if condition == "teacher":
+        s = sampling["teacher"]
+        return [s] * (samples if samples is not None else int(s["samples_per_fn"]))
+    ev = sampling["eval"]
+    if "greedy" not in ev or "sampled" not in ev:
+        raise ValueError("config/models.yaml sampling.eval must have `greedy` and `sampled` (eval protocol v1.1)")
+    if int(ev["greedy"]["samples_per_fn"]) != 1 or float(ev["greedy"]["temperature"]) != 0.0:
+        raise ValueError("sampling.eval.greedy must be exactly 1 sample at temperature 0")
+    if float(ev["sampled"]["temperature"]) <= 0.0:
+        raise ValueError("sampling.eval.sampled must have temperature > 0 (greedy rows are identified by T == 0)")
+    k = samples if samples is not None else int(ev["sampled"]["samples_per_fn"])
+    return [ev["greedy"]] + [ev["sampled"]] * k
+
+
 def plan(records: list[dict], condition: str, sampling: dict, cfg: dict, samples: int | None) -> list[dict]:
     if condition not in CONDITIONS:
         raise ValueError(f"unknown condition {condition}")
-    s = sampling["teacher"] if condition == "teacher" else sampling["eval"]
-    n = samples if samples is not None else s["samples_per_fn"]
+    schedule = sample_schedule(condition, sampling, samples)
     jobs = []
     for rec in records:
         if condition == "teacher" and rec["split"] == "heldout":
             raise PermissionError(f"Rule 5: held-out function {rec['fn_id']} cannot be used for teacher (training) data")
         msgs = build_messages(rec)
         psha = prompt_sha256(msgs)
-        for idx in range(n):
+        for idx, s in enumerate(schedule):
             seed = int(sampling.get("base_seed", 1)) + idx
             jobs.append({"rec": rec, "messages": msgs, "prompt_sha256": psha, "sample_idx": idx,
                          "params": {"temperature": float(s["temperature"]), "top_p": float(s["top_p"]),
@@ -231,7 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--split", choices=["train", "dev", "heldout"])
     ap.add_argument("--fn-id", action="append")
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--samples", type=int, help="override samples per function")
+    ap.add_argument("--samples", type=int,
+                    help="override: teacher samples per function, or the number of T>0 eval samples (greedy is always sample 0)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     cfg = yaml.safe_load(Path(a.config).read_text())

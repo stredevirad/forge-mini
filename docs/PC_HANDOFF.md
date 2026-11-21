@@ -4,7 +4,7 @@ Short checklist for running the real QLoRA training on the GPU PC. Everything he
 on the laptop (M6) except the GPU path itself, which can only run on the PC.
 
 ## 0. Before you start (needs Kirito)
-- [ ] **G3 decided:** set `base_model` in `train/qlora_config.yaml` (`Qwen/Qwen2.5-Coder-1.5B-Instruct` or `-7B-Instruct`).
+- [x] **G3 decided (Kirito, 2026-11-21):** student = `Qwen/Qwen2.5-Coder-1.5B-Instruct` (set in `train/qlora_config.yaml`). No 7B.
 - [ ] The 405B day is done and `data/405b/` has `gen_teacher.jsonl` + `gate_teacher.jsonl` (see SERVER_DAY.md).
 - [ ] NVIDIA driver + CUDA runtime installed on the PC by Kirito (the agent never installs CUDA/drivers).
 
@@ -50,5 +50,6 @@ untuned 0.5B model and the CPU-smoke adapter; both load in llama-server).
 
 ## 6. Eval (M7 tooling)
 Generate the `tuned` condition for every held-out function with the same eval sampling as `untuned`/`fewshot`
-(1 sample, T=0, `config/models.yaml`), gate it, then build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
+(eval protocol v1.1: 1 greedy sample at T=0 + 5 samples at T=0.8 per function, `config/models.yaml`), gate every
+harness, then build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
 All conditions in the final fuzz campaign must run on the **same machine**.

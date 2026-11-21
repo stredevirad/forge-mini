@@ -18,7 +18,8 @@ REC = {"fn_id": "cjson:cJSON_Parse", "lib": "cjson", "lib_commit": "0" * 40, "sp
        "header_excerpt": "CJSON_PUBLIC(cJSON *) cJSON_Parse(const char *value);", "fuzzable_reason": "c_string",
        "needs_nul_termination": True}
 SAMPLING = {"base_seed": 1, "teacher": {"samples_per_fn": 3, "temperature": 0.8, "top_p": 0.95, "max_tokens": 64},
-            "eval": {"samples_per_fn": 1, "temperature": 0.0, "top_p": 1.0, "max_tokens": 64}}
+            "eval": {"greedy": {"samples_per_fn": 1, "temperature": 0.0, "top_p": 1.0, "max_tokens": 64},
+                     "sampled": {"samples_per_fn": 5, "temperature": 0.8, "top_p": 0.95, "max_tokens": 64}}}
 
 
 class Mock:
@@ -178,9 +179,35 @@ def test_heldout_guard():
     assert client.plan([rec], "teacher_ref", SAMPLING, {"model_id": "m"}, None)
 
 
-def test_eval_sampling_greedy():
+def test_eval_sampling_v11():
+    """SPEC E4 v1.1: 1 greedy (T=0, idx 0) + 5 at T=0.8 (idx 1..5), seed = base_seed + sample_idx."""
     js = client.plan([REC], "untuned", SAMPLING, {"model_id": "m"}, None)
-    assert len(js) == 1 and js[0]["params"]["temperature"] == 0.0
+    assert [j["sample_idx"] for j in js] == [0, 1, 2, 3, 4, 5]
+    assert [j["params"]["temperature"] for j in js] == [0.0] + [0.8] * 5
+    assert [j["params"]["top_p"] for j in js] == [1.0] + [0.95] * 5
+    assert [j["params"]["seed"] for j in js] == [1, 2, 3, 4, 5, 6]
+    assert len({j["sample_id"] for j in js}) == 6
+    # identical settings across eval conditions; only the condition (and so the sample_id) differs
+    for cond in ("teacher_ref", "fewshot", "tuned"):
+        other = client.plan([REC], cond, SAMPLING, {"model_id": "m"}, None)
+        assert [j["params"] for j in other] == [j["params"] for j in js]
+    two = client.plan([REC], "untuned", SAMPLING, {"model_id": "m"}, 2)      # --samples overrides the T>0 count only
+    assert [j["params"]["temperature"] for j in two] == [0.0, 0.8, 0.8]
+    assert len(client.plan([REC], "teacher", SAMPLING, {"model_id": "m"}, None)) == 3
+
+
+def test_eval_sampling_rejects_v1_config():
+    old = dict(SAMPLING, eval={"samples_per_fn": 1, "temperature": 0.0, "top_p": 1.0, "max_tokens": 64})
+    with pytest.raises(ValueError, match="v1.1"):
+        client.plan([REC], "untuned", old, {"model_id": "m"}, None)
+
+
+def test_repo_models_yaml_eval_protocol():
+    import yaml
+    m = yaml.safe_load((ROOT / "config" / "models.yaml").read_text())
+    assert m["student"]["status"] == "DECIDED" and m["student"]["model"] == "Qwen/Qwen2.5-Coder-1.5B-Instruct"
+    sched = client.sample_schedule("untuned", m["sampling"])
+    assert [float(s["temperature"]) for s in sched] == [0.0] + [0.8] * 5
 
 
 @pytest.mark.parametrize("text,ok", [

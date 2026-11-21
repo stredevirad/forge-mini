@@ -23,8 +23,8 @@ What it does:
    prints measured tok/s and the estimated total duration.
 2. **Teacher run** (training data): every train + dev function × 4 samples at T=0.8 (`config/models.yaml`)
    → `data/405b/gen_teacher.jsonl`.
-3. **teacher_ref run** (evaluation reference): every frozen held-out function (libcsv 5 + cmp 10) × 1 sample at T=0
-   → `data/405b/gen_teacher_ref.jsonl`. Held-out records go only into this eval condition (Rule 5).
+3. **teacher_ref run** (evaluation reference): every frozen held-out function (libcsv 5 + cmp 10) × (1 greedy sample at T=0
+   + 5 samples at T=0.8; eval protocol v1.1, `config/models.yaml`) = 90 requests → `data/405b/gen_teacher_ref.jsonl`. Held-out records go only into this eval condition (Rule 5).
 4. **Gate** both files (resumable) → `gate_teacher.jsonl`, `gate_teacher_ref.jsonl`.
 5. **Summary** per library → `summary_teacher.md`, `summary_teacher_ref.md`.
 

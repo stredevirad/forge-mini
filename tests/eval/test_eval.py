@@ -50,8 +50,8 @@ def test_wilson_edges():
         wilson_interval(5, 4)
 
 
-def G(sid, fn, cond, code="int LLVMFuzzerTestOneInput(){return 0;}"):
-    return {"sample_id": sid, "fn_id": fn, "condition": cond, "harness_code": code}
+def G(sid, fn, cond, code="int LLVMFuzzerTestOneInput(){return 0;}", temp=0.0, idx=0):
+    return {"sample_id": sid, "fn_id": fn, "condition": cond, "harness_code": code, "temperature": temp, "sample_idx": idx}
 
 
 def Q(sid, verdict, built=True, gain=0):
@@ -61,22 +61,108 @@ def Q(sid, verdict, built=True, gain=0):
 FNS = [{"fn_id": f"h:f{i}", "split": "heldout"} for i in range(4)] + [{"fn_id": "t:x", "split": "train"}]
 
 
-def test_metrics_known_answer():
-    gen = [G("u0", "h:f0", "untuned"), G("u1", "h:f1", "untuned"), G("u2", "h:f2", "untuned"), G("u3", "h:f3", "untuned"),
-           G("f0", "h:f0", "fewshot"), G("f1", "h:f1", "fewshot"), G("f2", "h:f2", "fewshot"), G("f3", "h:f3", "fewshot"),
-           G("tx", "t:x", "untuned")]                         # non-held-out: excluded
-    gate = [Q("u0", "pass", gain=100), Q("u1", "fail", built=False), Q("u2", "fail", gain=20), Q("u3", "fail", built=False),
-            Q("f0", "pass", gain=50), Q("f1", "pass", gain=30), Q("f2", "fail", gain=10), Q("tx", "pass", gain=999)]
+def protocol_rows(cond, spec):
+    """spec: {fn: [(verdict|None, built, gain) for sample_idx 0..5]}; idx 0 is greedy (T=0), 1..5 are T=0.8.
+    verdict None = no gate row (ungated)."""
+    gen, gate = [], []
+    for fn, rows in spec.items():
+        for idx, (verdict, built, gain) in enumerate(rows):
+            sid = f"{cond}-{fn}-{idx}"
+            gen.append(G(sid, fn, cond, temp=0.0 if idx == 0 else 0.8, idx=idx))
+            if verdict is not None:
+                gate.append(Q(sid, verdict, built, gain))
+    return gen, gate
+
+
+P, F, N = "pass", "fail", None
+UNTUNED = {   # greedy 1/4; sampled passes f0 3 + f1 1 = 4/20; >=1 pass: f0, f1
+    "h:f0": [(P, True, 100)] + [(P, True, 50)] * 3 + [(F, True, 10)] * 2,
+    "h:f1": [(F, False, 0), (P, True, 40)] + [(F, False, 0)] * 4,
+    "h:f2": [(F, True, 0)] * 6,
+    "h:f3": [(F, False, 0)] * 6,
+}
+FEWSHOT = {   # greedy 2/4 (f3 greedy ungated); sampled 5 + 2 = 7/20; >=1 pass: f0, f1; 2 ungated
+    "h:f0": [(P, True, 30)] * 6,
+    "h:f1": [(P, True, 30)] * 3 + [(F, True, 5)] * 3,
+    "h:f2": [(F, True, 5)] * 6,
+    "h:f3": [(N, False, 0), (N, False, 0)] + [(F, False, 0)] * 4,
+}
+
+
+def known_answer_data():
+    gu, qu = protocol_rows("untuned", UNTUNED)
+    gf, qf = protocol_rows("fewshot", FEWSHOT)
+    gx = [G("tx", "t:x", "untuned")]               # non-held-out: excluded
+    qx = [Q("tx", "pass", gain=999)]
+    return gu + gf + gx, qu + qf + qx
+
+
+def test_metrics_known_answer_v11():
+    gen, gate = known_answer_data()
     m = evaluate.metrics(gen, gate, functions=FNS)
     u, f = m["untuned"], m["fewshot"]
-    assert (u["functions_passing"], u["functions_attempted"]) == (1, 4)
-    assert (u["built"], u["harnesses"]) == (2, 4) and u["mean_gain_built"] == 60
-    assert (f["functions_passing"], f["functions_attempted"]) == (2, 4)
-    assert f["ungated"] == 1 and f["built"] == 3 and f["mean_gain_built"] == 30
-    assert u["wilson95"] == pytest.approx(list(wilson_interval(1, 4)))
+    # primary: greedy working-harness rate + Wilson CI
+    assert (u["greedy"]["passing"], u["greedy"]["functions"]) == (1, 4) and u["greedy"]["rate"] == 0.25
+    assert (f["greedy"]["passing"], f["greedy"]["functions"]) == (2, 4) and f["greedy"]["rate"] == 0.5
+    assert u["greedy"]["wilson95"] == pytest.approx(list(wilson_interval(1, 4)))
+    assert f["greedy"]["wilson95"] == pytest.approx([0.1500, 0.8500], abs=1e-4)     # Wilson 2/4 reference
+    # sampled mean pass rate (pooled over T=0.8 harnesses)
+    assert (u["sampled"]["passing"], u["sampled"]["harnesses"]) == (4, 20) and u["sampled"]["mean_pass_rate"] == 0.2
+    assert (f["sampled"]["passing"], f["sampled"]["harnesses"]) == (7, 20) and f["sampled"]["mean_pass_rate"] == 0.35
+    assert u["sampled"]["balanced"] and f["sampled"]["balanced"]
+    # functions with >= 1 passing harness (any sample)
+    assert u["functions_any_pass"] == 2 and f["functions_any_pass"] == 2
+    assert u["functions_attempted"] == f["functions_attempted"] == 4
+    # secondary: compile rate and mean gain over all harnesses that build; ungated never dropped
+    assert (u["built"], u["harnesses"], u["ungated"]) == (13, 24, 0)
+    assert u["mean_gain_built"] == pytest.approx(310 / 13)
+    assert (f["built"], f["harnesses"], f["ungated"]) == (18, 24, 2)
+    assert f["mean_gain_built"] == pytest.approx(17.5)
     md = report.table(m, label="synthetic")
-    assert "| untuned | 1 / 4 | 25.0% |" in md and "| fewshot | 2 / 4 | 50.0% |" in md
-    assert "Wilson" in md and "no bugs-found claims" in md
+    assert "| untuned | 1 / 4 | 25.0% | 4.6%\u201369.9% | 4 / 20 (20.0%) | 2 / 4 | 13 / 24 (54%) | 23.8 |" in md
+    assert "| fewshot | 2 / 4 | 50.0% | 15.0%\u201385.0% | 7 / 20 (35.0%) | 2 / 4 | 18 / 24 (75%) | 17.5 |" in md
+    assert "fewshot: 2 harness(es) not gated" in md and "untuned: " not in md.split("**Warnings:**")[1]
+    assert "Wilson" in md and "no bugs-found claims" in md and "1 greedy sample (T=0) + 5 samples at T=0.8" in md
+
+
+def test_metrics_input_order_and_duplicates():
+    gen, gate = known_answer_data()
+    a = evaluate.metrics(gen, gate, functions=FNS)
+    b = evaluate.metrics(list(reversed(gen)) + gen[:5], list(reversed(gate)), functions=FNS)  # dup rows counted once
+    assert a == b
+
+
+def test_metrics_unbalanced_sampled_is_pooled():
+    gen = [G("a0", "h:f0", "tuned"), G("b0", "h:f1", "tuned")]
+    gen += [G(f"a{i}", "h:f0", "tuned", temp=0.8, idx=i) for i in range(1, 6)]     # 5 sampled, 1 passes
+    gen += [G(f"b{i}", "h:f1", "tuned", temp=0.8, idx=i) for i in range(1, 4)]     # 3 sampled, 3 pass
+    gate = [Q(r["sample_id"], "fail") for r in gen]
+    for sid in ("a1", "b1", "b2", "b3"):
+        gate.append(Q(sid, "pass"))
+    gate = list({r["sample_id"]: r for r in gate}.values())   # last verdict wins per sample_id
+    m = evaluate.metrics(gen, gate, functions=FNS)["tuned"]
+    s = m["sampled"]
+    assert (s["passing"], s["harnesses"]) == (4, 8) and s["mean_pass_rate"] == 0.5   # pooled, not (0.2 + 1.0) / 2
+    assert not s["balanced"] and (s["per_function_min"], s["per_function_max"]) == (3, 5)
+    assert m["greedy"]["passing"] == 0 and m["functions_any_pass"] == 2
+    assert "unequal T=0.8 samples per function (3\u20135)" in report.table({"tuned": m})
+
+
+def test_metrics_greedy_only_and_missing_greedy():
+    m = evaluate.metrics([G("g0", "h:f0", "untuned"), G("s1", "h:f1", "untuned", temp=0.8, idx=1)],
+                         [Q("g0", "pass"), Q("s1", "pass")], functions=FNS)["untuned"]
+    assert m["greedy"]["functions"] == 1 and m["greedy"]["functions_without_greedy"] == 1
+    assert m["functions_any_pass"] == 2 and m["functions_attempted"] == 2
+    only = evaluate.metrics([G("g0", "h:f0", "untuned")], [Q("g0", "pass")], functions=FNS)["untuned"]
+    assert only["sampled"]["mean_pass_rate"] is None and only["sampled"]["harnesses"] == 0
+    md = report.table({"untuned": only})
+    assert "| untuned | 1 / 1 | 100.0% |" in md and "| \u2014 | 1 / 1 |" in md
+
+
+def test_metrics_two_greedy_samples_rejected():
+    gen = [G("g0", "h:f0", "untuned"), G("g0b", "h:f0", "untuned")]   # e.g. two model runs mixed in one condition
+    with pytest.raises(ValueError, match="two different greedy samples"):
+        evaluate.metrics(gen, [], functions=FNS)
 
 
 def test_summarize_campaign():

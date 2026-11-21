@@ -1,4 +1,6 @@
 <!-- FROZEN. Copied verbatim from MASTER.md Part E in M0 (Rule 4). Changes only via a proposal in DECISIONS.md approved by Kirito. -->
+<!-- v1.1 (2026-11-21, Kirito): E4 eval sampling defaults and E6 metrics changed, marked "changed v1.1, see DECISIONS".
+     Decided before any held-out generation. Where this file differs from MASTER.md Part E, this file wins. -->
 
 ## PART E — SPEC v1 (frozen; M0 copies this to `docs/SPEC.md`)
 
@@ -95,7 +97,10 @@ The exact bind list is an implementation detail. Debian 12 is usr-merged, so `/l
 - Seeds: `seed = base_seed + sample_idx`, so repeated samples differ. Never reuse one seed for every sample.
 - Sampling defaults (in `config/models.yaml`; Kirito may change them):
   - `teacher` (training data): 2 samples per function at temperature 0.7.
-  - `teacher_ref`, `untuned`, `fewshot`, `tuned` (evaluation): 1 sample per function at temperature 0 (greedy), identical settings across those conditions.
+  - `teacher_ref`, `untuned`, `fewshot`, `tuned` (evaluation) — **changed v1.1, see DECISIONS:** per function, 1 greedy
+    sample at temperature 0 (`sample_idx` 0) plus 5 samples at temperature 0.8 (`sample_idx` 1–5, top_p 0.95), with
+    `seed = base_seed + sample_idx`; identical settings across those conditions. A gen row is greedy iff its temperature is 0.
+    (v1 was: 1 sample per function at temperature 0.)
 
 ### E5. Gate CLI contract (so the C++ friend can rewrite it as a drop-in)
 ```
@@ -105,10 +110,17 @@ harness-gate batch --in gen.jsonl --out gate.jsonl --jobs <N>                   
 - **Exit codes:** 0 = pass, 1 = fail, 2 = infrastructure error (the sandbox broke, not the harness).
 - **Tests:** the fixture tests in `tests/gate/` define correct behaviour. Any implementation in any language must pass them.
 
-### E6. Metrics
-- **Primary:** working-harness rate per condition with a Wilson 95% interval. Report raw counts, e.g. "14 / 40".
+### E6. Metrics — changed v1.1, see DECISIONS
+- **Primary:** **greedy** working-harness rate per condition (functions whose greedy harness passes ÷ functions) with a
+  Wilson 95% interval. Report raw counts, e.g. "14 / 40". *(changed v1.1: computed on the greedy sample only)*
+- **Also reported (new in v1.1):**
+  - **mean pass rate over the sampled harnesses:** passing T=0.8 harnesses ÷ T=0.8 harnesses, pooled, with raw counts
+    (e.g. "21 / 75"). No confidence interval: the samples are clustered within functions;
+  - **functions with ≥ 1 passing harness:** the number of functions (out of the 15 held-out) with at least one passing
+    harness among all their samples (greedy + sampled).
+  - Every generated harness is gated; ungated harnesses count as not passing and are reported, never dropped.
 - **Secondary:**
-  - compile rate;
+  - compile rate (over all harnesses, greedy + sampled);
   - mean edge gain among harnesses that build;
   - final eval fuzz campaign: each passing harness, 3 runs × 5 min, all conditions on the **same machine**, reporting mean and min–max;
   - hand-review sheet: 10 random harnesses per condition, scored for argument handling, NUL termination and cleanup.
