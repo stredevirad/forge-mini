@@ -21,6 +21,7 @@
 | M8 | PASS | 180/180 gated; greedy 0/15 both; fewshot 2/75 sampled (2 fns), untuned 0/75; tag harness_v1 |
 | M6b | PASS | train/colab_train.ipynb (generated, verbatim config+script); CPU data-loading test only, not run on a GPU |
 | M6b cleanup | PASS | fp16 path: float16 compute + loss scaling (guarded, tested); bnb 0.50.2 pinned in requirements-train.txt; repo audit; scratch removed |
+| M8 failure analysis | PASS | report only (docs/results/m8_failure_analysis.md); nothing fixed; `git gc --prune=now` run (.git 119M → 564K) |
 
 ## Run reports
 
@@ -136,3 +137,11 @@ FORGE-Mini · M6b cleanup · PASS
 - Audit: tracked files 880K, no weights/binaries tracked; remote 323 KB. .git 118 MB = 116 MiB unreachable loose blobs from the M3b staging incident (never pushed; gc not run). .gitignore extended (adapters, checkpoints, notebook outputs).
 - Disk 8.9 GB = models 5.8G, runs 1.5G, .venv-train 1.1G, third_party 428M, .git 118M, .venv 95M.
 - Removed: /root/forge-mini-m6b worktree; /root/m6b-draft moved to the trash (nothing missing from main).
+
+### 2026-11-21 — git gc + M8 failure analysis (report only)
+FORGE-Mini · M8 failure analysis · PASS
+- `git gc --prune=now` (Kirito OK): .git 119M → 564K (1 pack, 452 objects, 230.5 KiB); fsck clean; tag harness_v1 + 15 branches intact.
+- First failing stage (untuned / fewshot, 90 each): no-extract 5/0, build 69/71, crash <MIN_EXECS 10/6, gain<MIN_GAIN 6/11, pass 0/2. cmp: 0/120 past Check 2.
+- Build causes: missing libc header 57, wrong arg count 34 (mostly cmp_init), invented functions 22, invented identifiers/members 16, type mismatch 9.
+- Findings: (1) prompt-signature bug (libclang without system includes: size_t/bool→int, bad fn-ptr params) hits all 15 held-out vs 15/121 train+dev; (2) setup API (cmp_init, csv_init) never in the prompt; (3) csv_fwrite/fwrite2 cap at cov 6–7 < MIN_GAIN 10. Passes mirror the few-shot templates.
+- Details: docs/results/m8_failure_analysis.md. Nothing changed; fixes need harness_v2 + re-run.
