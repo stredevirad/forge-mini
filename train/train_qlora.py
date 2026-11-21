@@ -1,8 +1,11 @@
 """QLoRA fine-tuning of the student on train.jsonl (SPEC E4 chat format).
 
 REQUIRES GPU — the real run is NOT run on the laptop (MASTER M6). On a machine without CUDA the default
-path fails loudly. `--cpu-smoke` runs plain LoRA (fp32, no 4-bit) on a tiny model and a handful of
-examples to prove the data format and training loop work.
+path fails loudly. The same GPU path also runs on a free Colab/Kaggle T4 via train/colab_train.ipynb (M6b).
+GPUs without native bf16 (compute capability < 8, e.g. the T4) use fp16 for the 4-bit compute dtype and mixed
+precision; every other setting is unchanged (see pick_precision). The run writes <out>/summary.json.
+`--cpu-smoke` runs plain LoRA (fp32, no 4-bit) on a tiny model and a handful of examples to prove the data format
+and training loop work.
 
   python train/train_qlora.py --train data/dataset/train.jsonl --val data/dataset/val.jsonl --out runs/train/<name>
   python train/train_qlora.py --cpu-smoke --train data/dataset/train.jsonl --out runs/train/cpu_smoke
@@ -123,21 +126,35 @@ def cpu_smoke(cfg: dict, train_path: str, out: Path) -> int:
     return 0
 
 
+def pick_precision(capability: tuple[int, int]) -> str:
+    """bf16 needs native support (compute capability >= 8.0: A100, RTX 30xx and newer). Older GPUs such as the T4
+    (7.5) use fp16 for the 4-bit compute dtype and for mixed precision. Every other setting is unchanged."""
+    return "bf16" if capability[0] >= 8 else "fp16"
+
+
 def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> int:
     import torch
     if not torch.cuda.is_available():
         raise NotImplementedError("requires GPU PC: no CUDA device (see docs/PC_HANDOFF.md); use --cpu-smoke on the laptop")
     if str(cfg["base_model"]) == "OPEN":
         raise SystemExit("train/qlora_config.yaml: base_model is OPEN (G3) — Kirito must choose the student model")
+    import peft
+    import transformers
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer,
                               TrainingArguments)
     q, lc, t = cfg["quantization"], cfg["lora"], cfg["training"]
-    tok = AutoTokenizer.from_pretrained(cfg["base_model"])
+    cap = torch.cuda.get_device_capability(0)
+    precision = pick_precision(cap)
+    compute_dtype = getattr(torch, q["bnb_4bit_compute_dtype"]) if precision == "bf16" else torch.float16
+    t0 = time.monotonic()
+    rev = cfg.get("base_revision")      # pinned HF snapshot (ignored for a local directory)
+    tok = AutoTokenizer.from_pretrained(cfg["base_model"], revision=rev)
     bnb = BitsAndBytesConfig(load_in_4bit=q["load_in_4bit"], bnb_4bit_quant_type=q["bnb_4bit_quant_type"],
                              bnb_4bit_use_double_quant=q["bnb_4bit_use_double_quant"],
-                             bnb_4bit_compute_dtype=getattr(torch, q["bnb_4bit_compute_dtype"]))
-    model = AutoModelForCausalLM.from_pretrained(cfg["base_model"], quantization_config=bnb, device_map="auto")
+                             bnb_4bit_compute_dtype=compute_dtype)
+    model = AutoModelForCausalLM.from_pretrained(cfg["base_model"], revision=rev, quantization_config=bnb,
+                                                 device_map="auto")
     model = prepare_model_for_kbit_training(model)
     model = get_peft_model(model, LoraConfig(r=lc["r"], lora_alpha=lc["alpha"], lora_dropout=lc["dropout"],
                                              target_modules=lc["target_modules"], task_type="CAUSAL_LM"))
@@ -146,13 +163,32 @@ def gpu_train(cfg: dict, train_path: str, val_path: str | None, out: Path) -> in
     args = TrainingArguments(output_dir=str(out), num_train_epochs=t["epochs"], learning_rate=float(t["learning_rate"]),
                              lr_scheduler_type=t["lr_scheduler"], warmup_ratio=t["warmup_ratio"],
                              per_device_train_batch_size=t["per_device_batch_size"],
-                             gradient_accumulation_steps=t["grad_accum"], seed=t["seed"], bf16=True,
+                             gradient_accumulation_steps=t["grad_accum"], seed=t["seed"],
+                             bf16=precision == "bf16", fp16=precision == "fp16",
                              eval_strategy="steps" if va else "no", eval_steps=t["eval_every_steps"],
                              save_steps=t["save_every_steps"], logging_steps=10, report_to=[])
-    Trainer(model=model, args=args, train_dataset=tr, eval_dataset=va,
-            data_collator=lambda b: collate(b, tok.pad_token_id or 0)).train()
+    trainer = Trainer(model=model, args=args, train_dataset=tr, eval_dataset=va,
+                      data_collator=lambda b: collate(b, tok.pad_token_id or 0))
+    res = trainer.train()
+    ev = trainer.evaluate() if va else {}
     model.save_pretrained(out / "adapter")
     tok.save_pretrained(out / "adapter")
+    try:
+        import bitsandbytes
+        bnb_version = bitsandbytes.__version__
+    except Exception:   # noqa: BLE001 — version is informational only
+        bnb_version = None
+    summary = {"mode": "gpu-qlora", "base_model": cfg["base_model"], "base_revision": rev, "precision": precision,
+               "compute_dtype": str(compute_dtype).replace("torch.", ""), "gpu": torch.cuda.get_device_name(0),
+               "capability": list(cap), "train_examples": len(tr), "val_examples": len(va) if va else 0,
+               "truncated": {"train": tr.truncated, "val": va.truncated if va else 0},
+               "global_steps": res.global_step, "train_loss": res.training_loss, "eval_loss": ev.get("eval_loss"),
+               "seconds": round(time.monotonic() - t0, 1),
+               "versions": {"torch": torch.__version__, "cuda": torch.version.cuda, "transformers": transformers.__version__,
+                            "peft": peft.__version__, "bitsandbytes": bnb_version},
+               "adapter": str(out / "adapter")}
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary))
     return 0
 
 

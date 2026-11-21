@@ -1,6 +1,6 @@
 # FORGE-Mini. Targets not yet implemented fail loudly with the milestone that adds them.
 SHELL := /bin/bash
-.PHONY: check-env test test-secret-scan test-py venv hooks train-smoke export-smoke test-sandbox libs baselines inventory test-gate gen-smoke dataset test-eval baselines-run
+.PHONY: check-env test test-secret-scan test-py venv hooks train-smoke export-smoke test-sandbox libs baselines inventory test-gate gen-smoke dataset test-eval baselines-run colab-notebook
 
 check-env:
 	@bash scripts/check_env.sh
@@ -59,3 +59,6 @@ test-eval:
 	@$(PY) -m pytest -q tests/eval
 baselines-run:
 	@bash scripts/run_baselines.sh
+# M6b: regenerate the Colab/Kaggle T4 notebook from train/qlora_config.yaml + train/train_qlora.py
+colab-notebook:
+	@$(PY) scripts/build_colab_notebook.py
