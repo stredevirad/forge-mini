@@ -28,3 +28,19 @@ def test_check0_rejects_before_link():
     src = (ROOT / "fixtures" / "libyaml" / "defines_lib_symbol.c").read_text()
     rec, _ = G.check("libyaml", "yaml_parser_parse", src, cfg, ROOT / "runs" / "pytest_gate" / "check0-libsym")
     assert rec["fail_reason"] == "defines_library_symbol" and "yaml_emitter_flush" in rec["build"]["stderr_tail"]
+
+
+def test_library_exports_is_safe_under_concurrency():
+    """Regression (found by the batch-resume load test): parallel workers/processes looking up exports at once
+    raced on a shared scratch dir (FileExistsError). Many threads x fresh caches must all succeed."""
+    import concurrent.futures as cf
+    def fresh(_):
+        G._EXPORTS.pop("cjson", None)
+        return G.library_exports("cjson")
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        res = list(ex.map(fresh, range(16)))
+    assert all("cJSON_Parse" in r for r in res)
+    import subprocess, sys
+    code = "from forge import gate as G; assert 'cJSON_Parse' in G.library_exports('cjson')"
+    procs = [subprocess.Popen([sys.executable, "-c", code], cwd=ROOT) for _ in range(6)]   # cross-process
+    assert all(p.wait(timeout=120) == 0 for p in procs)

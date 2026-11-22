@@ -49,7 +49,11 @@ d=$(job fork); build "$d" forkbomb forkbomb.c -O1
 out=$("$SB" --job "$d" --timeout 30 -- ./forkbomb 2>&1); rc=$?
 n=$(sed -n 's/.*FORK_FAILED after \([0-9]*\).*/\1/p' <<<"$out")
 if [[ -n "$n" && "$n" -le 256 ]]; then ok "fork bomb contained ($n children before EAGAIN)"; else bad "fork bomb contained: rc=$rc $out"; fi
-leftover=$(pgrep -fc 'forkbomb' || true); [[ "$leftover" -eq 0 ]] && ok "no fork-bomb processes left on host" || bad "fork-bomb leftovers: $leftover"
+# The scope's processes are torn down asynchronously by systemd after sandbox_run returns; under load that can take a
+# moment. Wait up to 15 s for them to be gone (still FAILS if any survive longer).
+waited=0; leftover=$(pgrep -fc 'forkbomb' || true)
+while [[ "$leftover" -ne 0 && $waited -lt 150 ]]; do sleep 0.1; waited=$((waited+1)); leftover=$(pgrep -fc 'forkbomb' || true); done
+[[ "$leftover" -eq 0 ]] && ok "no fork-bomb processes left on host (gone after $((waited/10)).$((waited%10))s)" || bad "fork-bomb leftovers after 15s: $leftover"
 
 # 6. sleep 999 killed by the outer timeout
 d=$(job sleep)

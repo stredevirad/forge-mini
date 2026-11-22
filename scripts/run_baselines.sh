@@ -120,7 +120,14 @@ for c in conds:
     missing = ids - set(gate)
     assert not missing, f"{c}: {len(missing)} harnesses not gated"
     assert all(r["condition"] == c for r in gen)
-    print(f"{c}: {expect} harnesses / {n_fns} functions, all gated, schema-valid")
+    from forge.gate import GATE_VERSION
+    gv = {gate[i]["gate_version"] for i in ids}
+    assert gv == {GATE_VERSION}, f"{c}: gate versions {sorted(gv)} != current {GATE_VERSION} (re-gate into a fresh file)"
+    print(f"{c}: {expect} harnesses / {n_fns} functions, all gated with gate v{GATE_VERSION}, schema-valid")
+from forge.gate import GATE_VERSION
+from forge.prompts import PROMPT_VERSION
+json.dump({"gate_version": GATE_VERSION, "prompt_version": PROMPT_VERSION, "split": split, "conditions": conds},
+          open(f"{out}/run_info.json", "w"), indent=2)
 PY
 
 echo "== [$(ts)] metrics, table, review sheet"
