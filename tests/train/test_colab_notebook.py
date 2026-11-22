@@ -91,25 +91,12 @@ def run_cells(tmp_path, data_dir, tags=("files", "data")):
                           capture_output=True, text=True, timeout=600)
 
 
-def standin_copy(tmp_path, rows_extra=None):
-    """The stand-in dataset (M6) was generated with harness_v1 prompts. Only the notebook's loading/format path is
-    under test here, so a temp copy is relabelled with the current prompt_version (the notebook refuses others)."""
-    from forge.prompts import PROMPT_VERSION
-    d = tmp_path / "standin"
-    d.mkdir()
-    for n in ("train.jsonl", "val.jsonl"):
-        rows = [json.loads(l) for l in (DATASET / n).read_text().splitlines() if l.strip()]
-        rows = [dict(r, prompt_version=PROMPT_VERSION) for r in rows]
-        if n == "train.jsonl" and rows_extra:
-            rows += [dict(x, prompt_version=PROMPT_VERSION) for x in rows_extra(rows)]
-        (d / n).write_text("".join(json.dumps(r) + "\n" for r in rows))
-    return d
-
-
 def test_data_cells_run_on_cpu_with_standin_dataset(tmp_path):
     if not (DATASET / "train.jsonl").exists():
         pytest.skip("data/dataset missing (make dataset)")
-    r = run_cells(tmp_path, standin_copy(tmp_path))
+    from forge.prompts import PROMPT_VERSION       # stand-in data must be built with the frozen prompt (no relabelling)
+    assert {json.loads(l)["prompt_version"] for l in (DATASET / "train.jsonl").read_text().splitlines() if l.strip()} == {PROMPT_VERSION}
+    r = run_cells(tmp_path, DATASET)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     n_train = sum(1 for l in (DATASET / "train.jsonl").read_text().splitlines() if l.strip())
     n_val = sum(1 for l in (DATASET / "val.jsonl").read_text().splitlines() if l.strip())
@@ -121,7 +108,12 @@ def test_data_cells_run_on_cpu_with_standin_dataset(tmp_path):
 def test_data_cells_refuse_heldout_rows(tmp_path):
     if not (DATASET / "train.jsonl").exists():
         pytest.skip("data/dataset missing (make dataset)")
-    bad = standin_copy(tmp_path, rows_extra=lambda rows: [dict(rows[0], lib="libcsv", fn_id="libcsv:csv_parse")])
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    rows = [json.loads(l) for l in (DATASET / "train.jsonl").read_text().splitlines() if l.strip()]
+    poisoned = dict(rows[0], lib="libcsv", fn_id="libcsv:csv_parse")       # synthetic row: no held-out content
+    (bad / "train.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows + [poisoned]))
+    (bad / "val.jsonl").write_text((DATASET / "val.jsonl").read_text())
     r = run_cells(tmp_path, bad)
     assert r.returncode != 0 and "HELD-OUT library" in r.stderr
 

@@ -52,10 +52,14 @@ bash scripts/serve_local.sh start models/<student>-v1-q4_k_m.gguf
 `export_gguf.sh` = peft merge → `convert_hf_to_gguf.py` (f16) → `llama-quantize Q4_K_M` (tested on the laptop with the
 untuned 0.5B model and the CPU-smoke adapter; both load in llama-server).
 
-## 6. Eval (M7 tooling)
-Generate the `tuned` condition for every held-out function with the same eval sampling as `untuned`/`fewshot`
-(eval protocol v1.1: 1 greedy sample at T=0 + 5 samples at T=0.8 per function, `config/models.yaml`), gate every
-harness, then build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
+## 6. Final eval (M7 tooling) — the ONLY held-out run (Kirito 2026-11-22, DECISIONS D-2026-11-22-5)
+All four conditions on held-out, once, with the frozen prompt `harness_v2`. Same eval sampling for all: 1 greedy
+sample at T=0 + 5 at T=0.8 per function, `config/models.yaml`.
+- untuned + fewshot (+ tuned via its own config): `FORGE_FINAL_EVAL=1 bash scripts/run_baselines.sh`.
+  Without the flag the script refuses held-out.
+- teacher_ref: gate the sealed `data/405b/sealed/gen_teacher_ref.jsonl` from the 405B day.
+- Then gate every harness and build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
+The M8 v1/v2 held-out numbers are provisional development numbers.
 All conditions in the final fuzz campaign must run on the **same machine**.
 
 ## M6b. No GPU PC? Train on a free Colab or Kaggle T4 (`train/colab_train.ipynb`)

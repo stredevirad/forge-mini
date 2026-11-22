@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # 405B day: preflight -> resumable teacher run (train+dev) + teacher_ref run (held-out, evaluation) -> gate -> summary.
+# Prompt: the FROZEN eval/teacher prompt (forge.prompts.PROMPT_VERSION; preflight refuses if the prompt/inventory code
+# differs from the git tag of that name). Held-out (Kirito 2026-11-22): teacher_ref is GENERATED here (the 405B is only
+# available today) but SEALED in data/405b/sealed/: not gated, summarised or viewed until the final eval, where all
+# four conditions are gated once together.
 #   scripts/405b_day.sh [--config config/teacher.405b.yaml] [--jobs N] [--dry-run]
 # --dry-run: uses config/teacher.local.yaml unless --config is given; 3 dev functions x 1 sample for `teacher` and
 #            2 dev functions for the `teacher_ref` code path (NO held-out records are sent in a dry run);
@@ -28,12 +32,21 @@ echo "== 405b_day $(date -Iseconds) config=$CONFIG dry_run=$DRY out=$OUT"
 base=$("$PY" -c "import yaml,sys; c=yaml.safe_load(open('$CONFIG')); print(c['base_url'])")
 model=$("$PY" -c "import yaml,sys; c=yaml.safe_load(open('$CONFIG')); print(c['model_id'])")
 [[ "$base" != OPEN && "$model" != OPEN ]] || { echo "PREFLIGHT FAIL: $CONFIG still OPEN (base_url/model_id). Fill it from the operator's answers (A1)."; exit 2; }
+# Every field the client reads as a number must be filled too (an OPEN value would crash the client mid-run).
+open_nums=$("$PY" -c "import yaml; c=yaml.safe_load(open('$CONFIG')); print(' '.join(k for k in ('concurrency','rpm','timeout_s','max_retries','backoff_base_s') if str(c.get(k, 0)).strip().upper()=='OPEN'))")
+[[ -z "$open_nums" ]] || { echo "PREFLIGHT FAIL: $CONFIG still OPEN: $open_nums (set from the operator's limits, A1; rpm 0 = no limit)"; exit 2; }
 # Gate workers (Rule 16): a local model server on this machine -> at most 3.
 if [[ -z "$JOBS" ]]; then
   if systemctl --user is-active --quiet forge-llama-server; then JOBS=3; else JOBS=4; fi
 fi
 
 echo "== preflight"
+TAG="$("$PY" -c 'from forge.prompts import PROMPT_VERSION; print(PROMPT_VERSION)')"
+git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "PREFLIGHT FAIL: git tag $TAG (frozen prompt) missing"; exit 2; }
+for f in prompts/ forge/prompts.py forge/headers.py forge/inventory.py forge/client.py config/inventory.yaml config/models.yaml; do
+  git diff --quiet "$TAG" -- "$f" || { echo "PREFLIGHT FAIL: $f differs from the frozen prompt tag $TAG"; exit 2; }
+done
+echo "prompt: $TAG (frozen at $(git rev-parse --short "$TAG^{commit}"))"
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 ${FORGE_405B_KEY:+-H "Authorization: Bearer $FORGE_405B_KEY"} "$base/models" || true)
 [[ "$code" == 200 ]] || { echo "PREFLIGHT FAIL: $base/models -> HTTP $code"; exit 2; }
 echo "endpoint healthy ($base/models -> 200)"
@@ -71,14 +84,19 @@ if [[ $DRY == 1 ]]; then
 else
   "$PY" -m forge.client --config "$CONFIG" --condition teacher --split train --out "$OUT/gen_teacher.jsonl"
   "$PY" -m forge.client --config "$CONFIG" --condition teacher --split dev --out "$OUT/gen_teacher.jsonl"
-  "$PY" -m forge.client --config "$CONFIG" --condition teacher_ref --split heldout --out "$OUT/gen_teacher_ref.jsonl"
+  mkdir -p "$OUT/sealed"
+  "$PY" -m forge.client --config "$CONFIG" --condition teacher_ref --split heldout --out "$OUT/sealed/gen_teacher_ref.jsonl" \
+    > "$OUT/sealed/client_stats.json"
+  echo "teacher_ref (held-out): $(wc -l < "$OUT/sealed/gen_teacher_ref.jsonl") rows written to $OUT/sealed/ — SEALED until final eval (not gated, not summarised)"
 fi
-echo "== gate (jobs=$JOBS)"
-for c in teacher teacher_ref; do
+# Gate + summarise what may be looked at today: teacher (training data); in a dry run also the dev teacher_ref path.
+CONDS=teacher; [[ $DRY == 1 ]] && CONDS="teacher teacher_ref"
+echo "== gate (jobs=$JOBS): $CONDS"
+for c in $CONDS; do
   "$PY" -m forge.gate batch --in "$OUT/gen_$c.jsonl" --out "$OUT/gate_$c.jsonl" --jobs "$JOBS"
 done
 echo "== summary"
-for c in teacher teacher_ref; do
+for c in $CONDS; do
   "$PY" scripts/gen_summary.py "$OUT/gen_$c.jsonl" "$OUT/gate_$c.jsonl" "$c" | tee "$OUT/summary_$c.md"
 done
 echo "== done $(date -Iseconds)"
