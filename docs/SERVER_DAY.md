@@ -24,9 +24,15 @@ What it does:
 2. **Teacher run** (training data): every train + dev function × 4 samples at T=0.8 (`config/models.yaml`)
    → `data/405b/gen_teacher.jsonl`.
 3. **teacher_ref run** (evaluation reference): every frozen held-out function (libcsv 5 + cmp 10) × (1 greedy sample at T=0
-   + 5 samples at T=0.8; eval protocol v1.1, `config/models.yaml`) = 90 requests → `data/405b/gen_teacher_ref.jsonl`. Held-out records go only into this eval condition (Rule 5).
-4. **Gate** both files (resumable) → `gate_teacher.jsonl`, `gate_teacher_ref.jsonl`.
-5. **Summary** per library → `summary_teacher.md`, `summary_teacher_ref.md`.
+   + 5 samples at T=0.8; eval protocol v1.1, `config/models.yaml`) = 90 requests → `data/405b/sealed/gen_teacher_ref.jsonl`.
+   Held-out records go only into this eval condition (Rule 5). **SEALED** (Kirito 2026-11-22, DECISIONS D-2026-11-22-5):
+   it's generated today because the 405B is only available today, but it is not gated, summarised or opened until
+   the final eval, where all four conditions are gated once together.
+4. **Gate** the teacher file (resumable) → `gate_teacher.jsonl`.
+5. **Summary** per library → `summary_teacher.md`.
+
+**Prompt:** the frozen eval/teacher prompt `harness_v2` (git tag `harness_v2`). The preflight refuses to run if the
+prompt or inventory code differs from that tag.
 
 If it stops (network, rate limit, laptop): rerun the same command. Generated and gated samples are skipped.
 

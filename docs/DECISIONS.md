@@ -507,3 +507,46 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
 - The held-out v2 fewshot generation was interrupted by a power loss (~16:35, 35/90 written, file intact). It was
   resumed by sample_id at 22:06, with the same tag, model and settings.
 - Per Kirito's rule, nothing (prompt, extractor, budget, gate) was changed because of these numbers.
+
+## 2026-11-22 (evening) Kirito: keep harness_v2; no more prompt changes judged on held-out
+
+### D-2026-11-22-4 — read-only check of the v2 held-out logs (no regeneration) → no presentation bug, nothing changed
+- **Redefinitions / conflicting types from copying the setup context: none.**
+  - 0 of 120 cmp replies (untuned + fewshot) contain a typedef/struct definition, a function-pointer typedef or a
+    re-declared `cmp_` prototype. All 120 just `#include "cmp.h"`.
+  - 0 cmp build-error tails mention redefinition, conflicting types or a previous definition. 46 of 97 tails are cut
+    at 1,500 chars, but with nothing copied in the code no such error is possible.
+- **The 23 untuned replies without `LLVMFuzzerTestOneInput`:** none echoes the context back (0% of their lines are
+  context lines), and none is prose; there are no main() functions. **All 23 define the target function itself** (a
+  body for e.g. `cmp_read_array`, a reimplementation) and nothing else.
+  - The same failure mode was already in v1: all 5 of v1's untuned no-extract replies are the same thing.
+  - Replies that define the target function (any reply), held-out: untuned v1 21/90 → v2 51/90; fewshot 10/90 → 8/90.
+  - Dev v2: untuned 11/78, fewshot 7/78 (no dev entry point lost; there is no v1 dev run to compare with).
+- **Decision (item 2 of Kirito's list): no change, no harness_v2.1.** (1) did not show a presentation defect: nothing
+  is copied, echoed or redefined from the context. The rise in target re-implementation is a model behaviour seen
+  only on held-out (no dev baseline exists), and changing the prompt for it would mean judging a prompt change on
+  held-out, which Kirito ruled out. Flagged for Kirito.
+
+### D-2026-11-22-5 — eval/teacher prompt FROZEN before the 405B day
+- **Frozen prompt:** `harness_v2` = git tag `harness_v2` (d9dd0c8): prompts/harness_v2.md, prompts/fewshot_v2,
+  forge/prompts.py, forge/headers.py (signature + setup context), forge/inventory.py, config/inventory.yaml,
+  config/models.yaml.
+  - It is the prompt for every condition: teacher (405B training data), teacher_ref, untuned, fewshot, tuned.
+  - `tests/client/test_frozen_prompt.py` pins it: version, tag diff, no prompt override in any config, and the same
+    builder for every condition.
+- **Final eval:** all four conditions (teacher_ref, untuned, fewshot, tuned) are run on held-out **once**, with this
+  prompt.
+- **The held-out numbers so far are provisional** development numbers: M8 v1 (2026-11-21) and M8 v2 (2026-11-22).
+- **Held-out was viewed twice during development:**
+  1. the M8 v1 results and the v1 failure analysis (2026-11-21), which led to harness_v2 and gate v1.2;
+  2. the M8 v2 results and the read-only v2 log check above (2026-11-22), which led to no change.
+- **No held-out runs before the final eval.** Enforced:
+  - `scripts/run_baselines.sh` refuses `SPLIT=heldout` unless `FORGE_FINAL_EVAL=1` (tested).
+  - `scripts/405b_day.sh` preflight refuses if the prompt/inventory/client code differs from the tag.
+- **teacher_ref on the 405B day (my reading; Kirito to confirm):** the 405B is only available that day, so
+  `405b_day.sh` still *generates* teacher_ref for held-out. It writes it to `data/405b/sealed/` and does **not**
+  gate, summarise or open it. It is gated with the other three conditions at the final eval. The dry run still gates
+  its dev-only teacher_ref path to test plumbing.
+- **Stand-in plumbing data regenerated with the frozen prompt:** `scripts/standin_data.sh` (same M5/M6 recipe) writes
+  runs/standin_train_harness_v2 and runs/gen_smoke_harness_v2; `make dataset` reads them. The notebook test no longer
+  relabels v1 rows. The v1 stand-in runs are kept.

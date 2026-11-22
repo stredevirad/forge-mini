@@ -41,7 +41,7 @@ test-gate:
 gen-smoke:
 	@bash scripts/gen_smoke.sh
 # Stand-in data on the laptop; on the 405B day override: make dataset DATASET_RUNS="data/405b"
-DATASET_RUNS ?= runs/standin_train runs/gen_smoke
+DATASET_RUNS ?= runs/standin_train_harness_v2 runs/gen_smoke_harness_v2   # stand-in data (scripts/standin_data.sh), frozen prompt
 DATASET_OUT ?= data/dataset
 dataset:
 	@test -x $(PY) || bash setup/python_env.sh

@@ -18,6 +18,11 @@ PY="$ROOT/.venv/bin/python"
 CONFIG="${CONFIG:-config/student.local.yaml}"
 TAG="$("$PY" -c 'from forge.prompts import PROMPT_VERSION; print(PROMPT_VERSION)')"
 SPLIT="${SPLIT:-heldout}"
+if [[ "$SPLIT" == heldout && "${FORGE_FINAL_EVAL:-0}" != 1 ]]; then   # Kirito 2026-11-22: prompt frozen; held-out only once
+  echo "run_baselines: held-out runs are reserved for the final eval (DECISIONS D-2026-11-22-5)." >&2
+  echo "  Development checks: SPLIT=dev. Final eval (all four conditions, once): FORGE_FINAL_EVAL=1." >&2
+  exit 2
+fi
 if [[ "$SPLIT" == heldout ]]; then DEF_OUT="data/m8_$TAG"; else DEF_OUT="data/${SPLIT}_$TAG"; fi
 [[ "$TAG" == harness_v1 ]] && DEF_OUT=data/m8      # where the v1 run lives
 OUT="${OUT:-$DEF_OUT}"

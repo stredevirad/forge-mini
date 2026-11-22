@@ -25,6 +25,7 @@
 | harness_v2 + gate v1.2 | PASS | signature fix, setup-API context (500 C-token budget), per-function MIN_GAIN; fixtures 20/20 |
 | v2 dev check | PASS | untuned 2/13 greedy, 3/13 fns; fewshot 2/13 greedy, 6/13 fns (reported only) |
 | M8 v2 held-out | PASS | fns ≥1 pass untuned 0→1→1, fewshot 2→3→2 (v1 → v1+gate v1.2 → v2); harness_v2 adds no held-out gain |
+| prompt freeze + 405B preflight | PASS | harness_v2 frozen (tag); no v2.1 (no presentation bug); held-out only at final eval; stand-in data v2; dry run OK |
 
 ## Run reports
 
@@ -163,3 +164,10 @@ FORGE-Mini · M8 v2 · PASS
 - Gate v1.2 explains the change; harness_v2 adds none on held-out; compile rate fell (untuned 16→6, fewshot 19→13 /90); cmp 0 builds.
 - All 180 v2 harnesses + 156 dev harnesses gated, 0 infra. Power loss at ~16:35 mid-run; resumed by sample_id at 22:06, no regeneration.
 - docs/results/m8_v1_vs_v2.md, docs/results/m8_v2_review_sheet.md. Nothing changed based on results.
+
+### 2026-11-22 — keep harness_v2, freeze the prompt, 405B-day preflight
+FORGE-Mini · prompt freeze + 405B preflight · PASS
+- Read-only v2 log check: 0/120 cmp replies copy a context typedef/struct/prototype; 0 redefinition/conflicting-types errors. All 23 no-entry replies re-implement the target function (same mode as v1's 5). → no presentation bug, no harness_v2.1, nothing changed.
+- harness_v2 frozen as the eval + teacher prompt (tag harness_v2, test pins it). All four conditions run on held-out once at final eval; v1/v2 held-out numbers provisional; held-out viewed twice in development. run_baselines refuses held-out without FORGE_FINAL_EVAL=1; 405b_day checks the tag and seals teacher_ref.
+- Stand-in data regenerated with harness_v2 (scripts/standin_data.sh): dataset train 10 / val 7; notebook relabel workaround removed. make test 150/150.
+- `405b_day.sh --dry-run` (teacher.local.yaml): preflight + 3 teacher + 12 teacher_ref (dev) generated, gated, summarised; rc 0. Real day: 574 requests (484 teacher + 90 sealed teacher_ref).
