@@ -414,3 +414,80 @@ generations). No `untuned`, `fewshot`, `tuned` or `teacher_ref` row exists for a
   to main; its 5 symlinks were unlinked first so nothing outside it was touched). `/root/m6b-draft` was moved to the
   trash (`gio trash`; recoverable from ~/.local/share/Trash). Its 4 files were older drafts of code that's in main in a
   newer form; the only draft-only lines were 3 that main later fixed. The local branch `m6b-colab` is kept (no branch deletions).
+
+## 2026-11-22 harness_v2 + gate v1.2 (Kirito) — made AFTER seeing the M8 v1 held-out failures
+**Disclosure:** all three changes were decided after the M8 v1 held-out results and the failure analysis
+(docs/results/m8_failure_analysis.md). Kirito's condition: every change is one general rule, applied the same way to
+every library (train, dev, held-out) and to the teacher prompt. Nothing is tuned to a specific held-out failure.
+The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_baselines.md). v2 is a new
+`prompt_version` (harness_v2, Rule 5), frozen at git tag `harness_v2`.
+
+### D-2026-11-22-1 — signature fix (bug fix)
+- **Bug:** M3 parsed headers with libclang using only `-x c -std=c11 -I<include>`, with no system include paths. Every
+  header that includes `<stddef.h>`/`<stdbool.h>` hit a fatal "file not found". libclang then spelled `size_t`/`bool`
+  as `int`, and function-pointer parameters printed as `void (*)(...) name` (invalid C). The prompt's signature then
+  contradicted the header excerpt in the same prompt. First seen on a training library (libyaml
+  `yaml_parser_set_input_string`: `int size` vs `size_t size`).
+- **Fix (`forge/headers.py`):** parse with the compiler's resource headers + /usr/include (0 diagnostics). Parameters are
+  rendered from the declaration's own tokens (exactly as written in the header, incl. macros like `MZ_FILE`); the
+  result type uses libclang's resolved spelling (`_Bool` printed as `bool`).
+- **Why it's a bug fix, not tuning:** the signature now matches the header. A test checks this for every record in all
+  splits: the same parameter count, and no identifier that isn't in the header declaration. The M3 parse is kept
+  only for fuzzable classification, so fuzzable sets, train/dev splits and the frozen held-out 15 are byte-identical
+  (existing tests). 134/136 signatures changed text: most only in spacing (`T * x` → `T *x`); the rest got real type fixes.
+
+### D-2026-11-22-2 — harness_v2 setup-API context (neutral context, one rule)
+- **Rule (`forge/headers.py`, identical for every library):**
+  - Argument types = library-declared structs/unions reached from the target's parameters (through pointers/typedefs).
+  - Lifecycle functions = other public functions from the same public headers that return a pointer to one of those
+    types, or take a pointer to it as their FIRST parameter, and whose name contains a setup token (create, new,
+    alloc, init, initialize, initialise, open) or a teardown token (free, delete, destroy, fini, finalize, finalise,
+    deinit, end, close, release, cleanup, dealloc).
+  - Plus the typedef/struct definitions of the argument types, then library typedefs used by the lifecycle functions'
+    parameters (e.g. callback types).
+  - Comments are stripped. Items are added in that priority order (header order within each), within a fixed budget
+    of **500 C lexical tokens**. A struct definition that doesn't fit becomes its one-line forward typedef.
+- **Budget chosen on train+dev ONLY, before any held-out context was computed:** smallest multiple of 100 that fits
+  ≥ 95% of train+dev contexts uncut (120/121 at 500).
+- **Prompt (`prompts/harness_v2.md`):** v1 plus one descriptive section, "Related declarations from the same public
+  header(s): …", between the header excerpt and the rules; omitted when the context is empty. The rules text is
+  byte-identical to v1 (test). No instruction was added, and nothing tells the model about missing includes.
+- **Same prompt for the teacher:** `forge.client` builds every condition (teacher, teacher_ref, untuned, fewshot,
+  tuned) with the same builder, so 405b_day.sh and the dataset builder pick up harness_v2 automatically.
+- Few-shot set `fewshot_v2` = the same 3 training `good.c` fixtures and manifest. Only the user turns are rebuilt
+  with harness_v2.
+- **Why neutral context, not tuning:** it's mechanical extraction from the library's own public header, the same
+  material the header excerpt already comes from, by one rule tested on a synthetic header.
+  - The rules and the budget were fixed on training libraries. Held-out contexts were only measured as counts:
+    non-empty 11/15, median 101 tokens, max 176 tokens. (Train: 83/108 non-empty, max 497; dev: 11/13, max 436.)
+  - **Rule 5 note:** for held-out functions the task input is now the record plus this mechanically extracted context
+    from the held-out public header (Kirito-approved). No held-out source file (.c) is read.
+- **Disclosure while debugging a test:** I looked at one held-out record's header excerpt, cmp_skip_object_limit
+  (its prompt input). It has an attribute after the declaration that the test's regex didn't expect. Only the test's
+  parser was changed, not any rule.
+
+### D-2026-11-22-3 — gate v1.2: per-function MIN_GAIN (SPEC E3 changed v1.2)
+- `MIN_GAIN(fn) = min(10, ceil(0.5 × E_fn))`, where E_fn = instrumented edges of the target function. It comes from
+  libFuzzer `-print_coverage` (COVERED_FUNC/UNCOVERED_FUNC lines) for the empty harness linked with the whole
+  instrumented archive, in the sandbox. That's build metadata; no library source is opened.
+- Computed for all 136 inventory functions by `scripts/compute_min_gain.py` and frozen in `config/min_gain.json`
+  (`--check` reproduces it exactly). min_gain < 10: train 79/108, dev 7/13, held-out 12/15. A target missing from the
+  table uses 10. `gate_version` "2"; `coverage.min_gain` records the value used.
+- **Why a general rule, not tuning:** the v1 floor of 10 edges is a "did it run" check (G4). For a function with
+  fewer than ~20 instrumented edges it demands coverage the function itself can't supply, regardless of harness
+  quality. Scaling it by the function's own size applies to every library, and the cap keeps the v1 value for
+  larger functions. Checks 3(b)/3(c) and N_RUN/MIN_EXECS are unchanged.
+- **Fixture re-gate (`tests/gate/run_fixtures.py`, 3 repeats): 20/20 fixtures got their expected verdict, no flips,
+  same fail reasons as M4.** Good fixtures pass (cJSON_Parse min_gain 2, ini_parse_string 2, yaml_parser_parse 10).
+  Every bad fixture fails through crash/timeout/OOM, 3(b) or 3(c), never through 3(a).
+
+### Run settings for harness_v2 evaluations
+- **llama-server context:** `-c 16384` (8192 per slot; `FORGE_CTX`, default in run_baselines.sh). The longest v2
+  few-shot prompt is 3,988 tokens (train), 3,948 (dev) and 3,106 (held-out), plus 1,200 output tokens, which doesn't
+  fit v1's 4,096 per slot. A larger window doesn't change generations for prompts that fit; v1's prompts (max 1,956)
+  fit in both.
+- Everything else matches M8 v1: same student GGUF, sampling (1 greedy + 5 @ T=0.8, seeds base + idx), 4 gate workers
+  with the server stopped.
+- **Planned order:** dev check (13 functions) is reported only, with no changes based on it, then held-out.
+  The v1 held-out harnesses are also re-gated with gate v1.2 (data/m8_regate_v12) to separate the prompt effect from
+  the gate effect. v1 files are untouched.

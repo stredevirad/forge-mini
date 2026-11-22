@@ -23,7 +23,7 @@ def records():
 def test_examples_frozen_and_training_only():
     recs = records()
     built = fewshot.build(recs)
-    committed = json.loads((ROOT / "prompts" / "fewshot_v1" / "examples.json").read_text())
+    committed = json.loads((fewshot.DIR / "examples.json").read_text())
     assert committed == built and len(built) == 3          # MASTER M8: 2-3 examples
     held = [r for r in recs if r["split"] == "heldout"]
     for ex in committed:

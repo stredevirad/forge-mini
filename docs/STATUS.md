@@ -22,6 +22,9 @@
 | M6b | PASS | train/colab_train.ipynb (generated, verbatim config+script); CPU data-loading test only, not run on a GPU |
 | M6b cleanup | PASS | fp16 path: float16 compute + loss scaling (guarded, tested); bnb 0.50.2 pinned in requirements-train.txt; repo audit; scratch removed |
 | M8 failure analysis | PASS | report only (docs/results/m8_failure_analysis.md); nothing fixed; `git gc --prune=now` run (.git 119M → 564K) |
+| harness_v2 + gate v1.2 | PASS | signature fix, setup-API context (500 C-token budget), per-function MIN_GAIN; fixtures 20/20 |
+| v2 dev check | next | |
+| M8 v2 held-out | next | |
 
 ## Run reports
 
@@ -145,3 +148,10 @@ FORGE-Mini · M8 failure analysis · PASS
 - Build causes: missing libc header 57, wrong arg count 34 (mostly cmp_init), invented functions 22, invented identifiers/members 16, type mismatch 9.
 - Findings: (1) prompt-signature bug (libclang without system includes: size_t/bool→int, bad fn-ptr params) hits all 15 held-out vs 15/121 train+dev; (2) setup API (cmp_init, csv_init) never in the prompt; (3) csv_fwrite/fwrite2 cap at cov 6–7 < MIN_GAIN 10. Passes mirror the few-shot templates.
 - Details: docs/results/m8_failure_analysis.md. Nothing changed; fixes need harness_v2 + re-run.
+
+### 2026-11-22 — harness_v2 + gate v1.2 (items 1–3; made after the M8 v1 held-out results)
+FORGE-Mini · harness_v2 + gate v1.2 · PASS
+- Signature fix: headers parsed with system include paths; params rendered from the header's own tokens. Test checks every record (all splits) against its header declaration. Classification/splits/held-out unchanged.
+- harness_v2: setup-API context by one rule (lifecycle create/init/free fns of the argument types + their typedefs), 500 C-token budget chosen on train+dev only. Rules text identical to v1. fewshot_v2 = same fixtures.
+- Gate v1.2: MIN_GAIN = min(10, ceil(0.5·E_fn)) frozen in config/min_gain.json (136 fns, reproducible). Fixtures 20/20 as expected ×3, no flips.
+- Server ctx 16384 for v2 runs (few-shot prompts up to ~4k tokens).

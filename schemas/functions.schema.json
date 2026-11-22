@@ -15,6 +15,7 @@
     "header": {"type": "string", "minLength": 1},
     "header_excerpt": {"type": "string", "minLength": 1, "maxLength": 1500},
     "fuzzable_reason": {"enum": ["buffer+length", "c_string", "other"]},
-    "needs_nul_termination": {"type": "boolean"}
+    "needs_nul_termination": {"type": "boolean"},
+    "setup_context": {"type": "string", "description": "harness_v2 (SPEC E4 changed v1.2): lifecycle declarations + type definitions of the target's argument types, from the library's public headers; may be empty"}
   }
 }

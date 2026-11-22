@@ -24,7 +24,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SB = str(ROOT / "tools" / "sandbox_run")
-GATE_VERSION = "1"
+GATE_VERSION = "2"   # v2 (SPEC E3 changed v1.2): per-function MIN_GAIN from config/min_gain.json
 MACHINE_ID = os.environ.get("FORGE_MACHINE_ID", "laptop-125h")
 CC = "clang-23"
 HF = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g", "-O1"]
@@ -43,6 +43,20 @@ def load_config(path: str | Path | None = None) -> dict:
               "max_total_time_s", "build_timeout_s"):
         cfg[k] = int(cfg[k])
     return cfg
+
+
+_MIN_GAIN_TABLE: dict | None = None
+
+
+def min_gain_for(lib: str, target: str, cfg: dict) -> int:
+    """SPEC E3 v1.2: MIN_GAIN(fn) = min(10, ceil(0.5 * instrumented edges of fn)), frozen in config/min_gain.json
+    (scripts/compute_min_gain.py). A target missing from the table falls back to the global cap cfg["MIN_GAIN"]."""
+    global _MIN_GAIN_TABLE
+    if _MIN_GAIN_TABLE is None:
+        p = ROOT / str(cfg.get("min_gain_table", "config/min_gain.json"))
+        _MIN_GAIN_TABLE = json.loads(p.read_text())["functions"] if p.exists() else {}
+    ent = _MIN_GAIN_TABLE.get(f"{lib}:{target}")
+    return int(ent["min_gain"]) if ent else int(cfg["MIN_GAIN"])
 
 
 def toolchain_id() -> str:
@@ -186,10 +200,11 @@ def check(lib: str, target: str, harness_src: str, cfg: dict, job: Path,
     in_src = re.search(rf"\b{re.escape(target)}\b", strip_comments(harness_src)) is not None
     covered = target in p["covered"]
     gain = final_cov - rec["coverage"]["empty_cov"]
-    rec["coverage"].update(final_cov=final_cov, first_input_cov=first_cov, gain=gain,
+    mg = min_gain_for(lib, target, cfg)
+    rec["coverage"].update(final_cov=final_cov, first_input_cov=first_cov, gain=gain, min_gain=mg,
                            target_in_source=in_src, target_covered=covered)
     reasons = []
-    if gain < cfg["MIN_GAIN"]:
+    if gain < mg:
         reasons.append("low_gain")
     if not in_src:
         reasons.append("target_not_in_source")
@@ -205,7 +220,8 @@ def check(lib: str, target: str, harness_src: str, cfg: dict, job: Path,
 
 
 def job_dir(key: str) -> Path:
-    return ROOT / "runs" / "gate" / key[:24]
+    """Scratch dir per gated sample. FORGE_GATE_JOB_ROOT lets a re-gate keep earlier job logs untouched."""
+    return Path(os.environ.get("FORGE_GATE_JOB_ROOT", str(ROOT / "runs" / "gate"))) / key[:24]
 
 
 # ---------------------------------------------------------------- batch (resumable)

@@ -1,0 +1,553 @@
+{
+ "cap": 10,
+ "computed": "2026-11-22",
+ "functions": {
+  "cjson:cJSON_AddItemReferenceToObject": {
+   "edges": 13,
+   "min_gain": 7
+  },
+  "cjson:cJSON_AddItemToObject": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_AddItemToObjectCS": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_CreateRaw": {
+   "edges": 16,
+   "min_gain": 8
+  },
+  "cjson:cJSON_CreateString": {
+   "edges": 16,
+   "min_gain": 8
+  },
+  "cjson:cJSON_CreateStringReference": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "cjson:cJSON_DeleteItemFromObject": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_DeleteItemFromObjectCaseSensitive": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_DetachItemFromObject": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_DetachItemFromObjectCaseSensitive": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_HasObjectItem": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_Parse": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "cjson:cJSON_ParseWithLength": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_ParseWithLengthOpts": {
+   "edges": 52,
+   "min_gain": 10
+  },
+  "cjson:cJSON_ParseWithOpts": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "cjson:cJSON_ReplaceItemInObject": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_ReplaceItemInObjectCaseSensitive": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "cjson:cJSON_SetValuestring": {
+   "edges": 20,
+   "min_gain": 10
+  },
+  "cmp:cmp_read_array": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "cmp:cmp_read_bin_size": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "cmp:cmp_read_ext8": {
+   "edges": 15,
+   "min_gain": 8
+  },
+  "cmp:cmp_read_fixext2": {
+   "edges": 13,
+   "min_gain": 7
+  },
+  "cmp:cmp_read_s8": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "cmp:cmp_read_sfix": {
+   "edges": 8,
+   "min_gain": 4
+  },
+  "cmp:cmp_read_u32": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "cmp:cmp_read_u64": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "cmp:cmp_skip_object_limit": {
+   "edges": 83,
+   "min_gain": 10
+  },
+  "cmp:cmp_write_str32": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "inih:ini_parse": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "inih:ini_parse_stream": {
+   "edges": 57,
+   "min_gain": 10
+  },
+  "inih:ini_parse_string": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "inih:ini_parse_string_length": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "libcsv:csv_fwrite": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "libcsv:csv_fwrite2": {
+   "edges": 14,
+   "min_gain": 7
+  },
+  "libcsv:csv_parse": {
+   "edges": 220,
+   "min_gain": 10
+  },
+  "libcsv:csv_write": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "libcsv:csv_write2": {
+   "edges": 27,
+   "min_gain": 10
+  },
+  "libyaml:yaml_parser_load": {
+   "edges": 139,
+   "min_gain": 10
+  },
+  "libyaml:yaml_parser_parse": {
+   "edges": 171,
+   "min_gain": 10
+  },
+  "libyaml:yaml_parser_scan": {
+   "edges": 14,
+   "min_gain": 7
+  },
+  "libyaml:yaml_parser_set_input_string": {
+   "edges": 7,
+   "min_gain": 4
+  },
+  "lz4:LZ4F_compressBegin_usingDict": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4F_compressFrame": {
+   "edges": 18,
+   "min_gain": 9
+  },
+  "lz4:LZ4F_compressFrame_usingCDict": {
+   "edges": 60,
+   "min_gain": 10
+  },
+  "lz4:LZ4F_compressUpdate": {
+   "edges": 224,
+   "min_gain": 10
+  },
+  "lz4:LZ4F_createCDict": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4F_decompress_usingDict": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "lz4:LZ4F_headerSize": {
+   "edges": 10,
+   "min_gain": 5
+  },
+  "lz4:LZ4_compress_HC": {
+   "edges": 8,
+   "min_gain": 4
+  },
+  "lz4:LZ4_compress_HC_continue": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "lz4:LZ4_compress_HC_continue_destSize": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_compress_HC_destSize": {
+   "edges": 11,
+   "min_gain": 6
+  },
+  "lz4:LZ4_compress_HC_extStateHC": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "lz4:LZ4_compress_default": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_compress_destSize": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_compress_fast": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_compress_fast_continue": {
+   "edges": 1347,
+   "min_gain": 10
+  },
+  "lz4:LZ4_compress_fast_extState": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "lz4:LZ4_decompress_fast": {
+   "edges": 38,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_fast_continue": {
+   "edges": 57,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_fast_usingDict": {
+   "edges": 44,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_safe": {
+   "edges": 222,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_safe_continue": {
+   "edges": 261,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_safe_partial": {
+   "edges": 228,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_safe_partial_usingDict": {
+   "edges": 452,
+   "min_gain": 10
+  },
+  "lz4:LZ4_decompress_safe_usingDict": {
+   "edges": 7,
+   "min_gain": 4
+  },
+  "lz4:LZ4_loadDict": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_loadDictHC": {
+   "edges": 52,
+   "min_gain": 10
+  },
+  "lz4:LZ4_loadDictSlow": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "lz4:LZ4_setStreamDecode": {
+   "edges": 6,
+   "min_gain": 3
+  },
+  "miniz:mz_adler32": {
+   "edges": 20,
+   "min_gain": 10
+  },
+  "miniz:mz_compress": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_compress2": {
+   "edges": 14,
+   "min_gain": 7
+  },
+  "miniz:mz_crc32": {
+   "edges": 19,
+   "min_gain": 10
+  },
+  "miniz:mz_uncompress": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_add_mem_to_archive_file_in_place": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_add_mem_to_archive_file_in_place_v2": {
+   "edges": 41,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_extract_archive_file_to_heap": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_extract_archive_file_to_heap_v2": {
+   "edges": 17,
+   "min_gain": 9
+  },
+  "miniz:mz_zip_reader_extract_file_iter_new": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_extract_file_to_callback": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_extract_file_to_cfile": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "miniz:mz_zip_reader_extract_file_to_file": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_extract_file_to_heap": {
+   "edges": 5,
+   "min_gain": 3
+  },
+  "miniz:mz_zip_reader_extract_file_to_mem": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_extract_file_to_mem_no_alloc": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_extract_to_file": {
+   "edges": 18,
+   "min_gain": 9
+  },
+  "miniz:mz_zip_reader_init_file": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_reader_init_file_v2": {
+   "edges": 22,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_reader_init_mem": {
+   "edges": 12,
+   "min_gain": 6
+  },
+  "miniz:mz_zip_reader_locate_file": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "miniz:mz_zip_reader_locate_file_v2": {
+   "edges": 90,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_validate_file_archive": {
+   "edges": 15,
+   "min_gain": 8
+  },
+  "miniz:mz_zip_validate_mem_archive": {
+   "edges": 17,
+   "min_gain": 9
+  },
+  "miniz:mz_zip_writer_add_cfile": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_writer_add_file": {
+   "edges": 11,
+   "min_gain": 6
+  },
+  "miniz:mz_zip_writer_add_mem": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_writer_add_mem_ex": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_writer_add_mem_ex_v2": {
+   "edges": 160,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_writer_add_read_buf_callback": {
+   "edges": 195,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_writer_init_file": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_writer_init_file_v2": {
+   "edges": 20,
+   "min_gain": 10
+  },
+  "miniz:mz_zip_writer_init_from_reader": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:mz_zip_writer_init_from_reader_v2": {
+   "edges": 32,
+   "min_gain": 10
+  },
+  "miniz:tdefl_compress_buffer": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "miniz:tdefl_compress_mem_to_heap": {
+   "edges": 5,
+   "min_gain": 3
+  },
+  "miniz:tdefl_compress_mem_to_mem": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "miniz:tdefl_compress_mem_to_output": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "miniz:tdefl_write_image_to_png_file_in_memory": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:tdefl_write_image_to_png_file_in_memory_ex": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "miniz:tdefl_write_image_to_png_file_in_memory_ex2": {
+   "edges": 87,
+   "min_gain": 10
+  },
+  "miniz:tinfl_decompress_mem_to_heap": {
+   "edges": 16,
+   "min_gain": 8
+  },
+  "miniz:tinfl_decompress_mem_to_mem": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "zlib:adler32": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:adler32_z": {
+   "edges": 57,
+   "min_gain": 10
+  },
+  "zlib:compress": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "zlib:compress2": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "zlib:compress2_z": {
+   "edges": 19,
+   "min_gain": 10
+  },
+  "zlib:compress_z": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:crc32": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:crc32_z": {
+   "edges": 69,
+   "min_gain": 10
+  },
+  "zlib:deflateInit2_": {
+   "edges": 55,
+   "min_gain": 10
+  },
+  "zlib:deflateInit_": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:deflateSetDictionary": {
+   "edges": 34,
+   "min_gain": 10
+  },
+  "zlib:gzdopen": {
+   "edges": 4,
+   "min_gain": 2
+  },
+  "zlib:gzfwrite": {
+   "edges": 13,
+   "min_gain": 7
+  },
+  "zlib:gzopen": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:gzputs": {
+   "edges": 13,
+   "min_gain": 7
+  },
+  "zlib:gzvprintf": {
+   "edges": 36,
+   "min_gain": 10
+  },
+  "zlib:gzwrite": {
+   "edges": 9,
+   "min_gain": 5
+  },
+  "zlib:inflateBackInit_": {
+   "edges": 19,
+   "min_gain": 10
+  },
+  "zlib:inflateInit2_": {
+   "edges": 19,
+   "min_gain": 10
+  },
+  "zlib:inflateInit_": {
+   "edges": 1,
+   "min_gain": 1
+  },
+  "zlib:inflateSetDictionary": {
+   "edges": 24,
+   "min_gain": 10
+  },
+  "zlib:uncompress": {
+   "edges": 3,
+   "min_gain": 2
+  },
+  "zlib:uncompress_z": {
+   "edges": 1,
+   "min_gain": 1
+  }
+ },
+ "rule": "min(10, ceil(0.5 * E)); E = instrumented edges in the target function (libFuzzer COVERED_FUNC, whole archive)",
+ "status": "FROZEN",
+ "toolchain_id": "clang-23.1.6+5b10d2d74929-deb12-20261116"
+}

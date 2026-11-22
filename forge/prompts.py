@@ -7,7 +7,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROMPT_VERSION = "harness_v1"
+PROMPT_VERSION = "harness_v2"   # v1 frozen at git tag harness_v1 (M8 v1 results)
+
+SETUP_INTRO = ("Related declarations from the same public header(s): functions that create, initialise or free "
+               "this function's argument types, and the type definitions they use:")
 
 NUL_RULES = {
     True: "This function needs a NUL-terminated C string: copy the input into a buffer of Size + 1 bytes, "
@@ -30,6 +33,9 @@ def build_messages(rec: dict, version: str = PROMPT_VERSION, fewshot: list[dict]
     fill = {"lib": rec["lib"], "header": rec["header"], "name": rec["name"], "signature": rec["signature"],
             "header_excerpt": rec["header_excerpt"], "nul_rule": NUL_RULES[bool(rec["needs_nul_termination"])]}
     body = user
+    if "{setup_section}" in body:   # harness_v2+: setup-API context from the record (empty -> section omitted)
+        ctx = (rec.get("setup_context") or "").strip()
+        body = body.replace("{setup_section}\n", (SETUP_INTRO + "\n```c\n" + ctx + "\n```\n\n") if ctx else "")
     for k, v in fill.items():
         body = body.replace("{" + k + "}", v)
     msgs = [{"role": "system", "content": system}]

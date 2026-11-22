@@ -1,11 +1,11 @@
 """forge.fewshot — few-shot examples for the `fewshot` eval condition (MASTER M8).
 
-Built ONLY from training-library `good.c` fixtures (MASTER M8, Rule 5): each example is the harness_v1 user prompt for
+Built ONLY from training-library `good.c` fixtures (MASTER M8, Rule 5): each example is the current harness_<v> user prompt for
 the fixture's target function (from its functions.jsonl record) plus the fixture verbatim as the assistant reply.
 The manifest lists the examples; the materialised examples are committed (frozen with the prompt tag) and a test
 checks they still match the fixtures and records.
 
-  python -m forge.fewshot build     # (re)write prompts/fewshot_v1/examples.json from the manifest
+  python -m forge.fewshot build     # (re)write prompts/fewshot_<v>/examples.json from the manifest
   python -m forge.fewshot check     # verify examples.json == build()
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ import yaml
 from forge.prompts import PROMPT_VERSION, build_messages
 
 ROOT = Path(__file__).resolve().parent.parent
-FEWSHOT_VERSION = "fewshot_v1"
+FEWSHOT_VERSION = "fewshot_" + PROMPT_VERSION.split("_", 1)[1]   # fewshot_v2 for harness_v2 (same manifest rule)
 DIR = ROOT / "prompts" / FEWSHOT_VERSION
 
 

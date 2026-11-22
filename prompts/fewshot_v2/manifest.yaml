@@ -1,0 +1,8 @@
+# fewshot_v2 (MASTER M8; identical rule and examples to fewshot_v1, user turns rebuilt with harness_v2): few-shot examples for the `fewshot` eval condition.
+# ONLY training-library good.c fixtures (Kirito 2026-11-21; Rule 5). Each example = harness_v1 user prompt for the
+# fixture's target function + the fixture verbatim as the assistant reply. Order is the order they appear in the prompt.
+# Materialised in examples.json by `python -m forge.fewshot build`; frozen with git tag harness_v2.
+examples:
+  - {fn_id: "cjson:cJSON_Parse",        fixture: fixtures/cjson/good.c}     # c_string, NUL-terminated copy
+  - {fn_id: "inih:ini_parse_string",    fixture: fixtures/inih/good.c}      # c_string + callback
+  - {fn_id: "libyaml:yaml_parser_parse", fixture: fixtures/libyaml/good.c}  # context object + buffer/length
