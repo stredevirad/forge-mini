@@ -1,6 +1,9 @@
 <!-- FROZEN. Copied verbatim from MASTER.md Part E in M0 (Rule 4). Changes only via a proposal in DECISIONS.md approved by Kirito. -->
 <!-- v1.1 (2026-11-21, Kirito): E4 eval sampling defaults and E6 metrics changed, marked "changed v1.1, see DECISIONS".
      Decided before any held-out generation. Where this file differs from MASTER.md Part E, this file wins. -->
+<!-- v1.2 (2026-11-22, Kirito): E3 MIN_GAIN per function; E4 functions.jsonl `setup_context`, signature rendering and
+     gate.jsonl `min_gain`/gate_version 2; prompt harness_v2. Marked "changed v1.2, see DECISIONS". Made AFTER the
+     M8 v1 held-out results; every change is one rule applied to all libraries (train, dev, held-out) and the teacher. -->
 
 ## PART E — SPEC v1 (frozen; M0 copies this to `docs/SPEC.md`)
 
@@ -51,10 +54,15 @@ The exact bind list is an implementation detail. Debian 12 is usr-merged, so `/l
   - **Late crash:** a crash after `MIN_EXECS` passes Check 2 with `late_crash=true`. Save the crash input for manual triage and never count it as a bug found.
   - **Time cap hit:** if `-max_total_time` is reached before `N_RUN` executions without a crash, that is **not** a harness verdict. Exit code 2 (infrastructure: machine too slow or overloaded); log it and retry once with fewer parallel workers. Verdicts must come from the fixed execution count, never from wall-clock time.
 - **Check 3 — Coverage, all of:**
-  - **(a) Gain:** `final_cov − empty_cov(lib) ≥ MIN_GAIN`.
+  - **(a) Gain:** `final_cov − empty_cov(lib) ≥ MIN_GAIN(target)`. **Changed v1.2, see DECISIONS:**
+    `MIN_GAIN(target) = min(10, ceil(0.5 × E))`, where E = the number of instrumented edges in the target function
+    (libFuzzer `-print_coverage` metadata from the whole instrumented archive). Computed once per function for every
+    library by `scripts/compute_min_gain.py` and frozen in `config/min_gain.json`; a target not in the table uses 10.
+    (v1: one global MIN_GAIN = 10.)
   - **(b) Target reached:** the target function name appears in the harness source (word match) **and** in libFuzzer's covered-functions output (`-print_coverage=1`). If that flag is unavailable in the pinned version, use a separate `-fprofile-instr-generate -fcoverage-mapping` build plus `llvm-cov report` to check the target's execution count. Record which method is used.
   - **(c) Input-sensitive:** `final_cov > first_input_cov`. Here `first_input_cov` is the `INITED cov:` value from running the harness on a directory that holds **only the first seed file**, with `-runs=0`. A directory with all seeds would execute every seed plus the empty input. Verify the exact libFuzzer output line in M4. This rejects harnesses that ignore the fuzz input. *This is new relative to the earlier report; it is in DECISIONS as a proposal Kirito can veto.*
 - **Defaults** (config `config/gate.yaml`, marked `CALIBRATE` until Kirito confirms after M4): `N_RUN=20000`, `MIN_EXECS=1000`, `MIN_GAIN=10`.
+  *(changed v1.2: MIN_GAIN = 10 is now the cap and fallback of the per-function rule above; N_RUN and MIN_EXECS unchanged.)*
 - **Determinism:** M4 runs each fixture 3 times and reports the variance of `final_cov`. If a passing fixture flips verdict across repeats, stop and report.
 
 ### E4. Data contracts (JSON Lines, UTF-8, one object per line, validated by JSON Schemas in `schemas/`)
@@ -64,8 +72,13 @@ The exact bind list is an implementation detail. Debian 12 is usr-merged, so `/l
 {"fn_id":"cjson:cJSON_ParseWithLength","lib":"cjson","lib_commit":"<sha>","split":"train|dev|heldout",
  "name":"cJSON_ParseWithLength","signature":"cJSON * cJSON_ParseWithLength(const char *value, size_t buffer_length)",
  "header":"cJSON.h","header_excerpt":"<declaration + nearby doc comment, max 1500 chars>",
- "fuzzable_reason":"buffer+length|c_string|other","needs_nul_termination":true}
+ "fuzzable_reason":"buffer+length|c_string|other","needs_nul_termination":true,
+ "setup_context":"<v1.2: lifecycle declarations + type definitions of the target's argument types, may be empty>"}
 ```
+*Changed v1.2, see DECISIONS:* `signature` is rendered from a header parse WITH system include paths, with parameters
+exactly as written in the header (v1 spelled unresolved `size_t`/`bool` as `int` and misprinted function-pointer
+parameters). `setup_context` (new, optional) is extracted by one rule for every library (`forge/headers.py`), capped at
+a fixed 500 C-token budget. Fuzzable classification and splits are unchanged.
 
 **`gen.jsonl`** (every model request, append-only, resumable):
 ```json
@@ -78,12 +91,13 @@ The exact bind list is an implementation detail. Debian 12 is usr-merged, so `/l
 
 **`gate.jsonl`** (one per gated harness):
 ```json
-{"sample_id":"...","harness_sha256":"...","fn_id":"...","gate_version":"1","toolchain_id":"...","machine_id":"laptop-125h",
+{"sample_id":"...","harness_sha256":"...","fn_id":"...","gate_version":"1|2","toolchain_id":"...","machine_id":"laptop-125h",
  "build":{"ok":true,"seconds":0.0,"stderr_tail":"..."},
  "run":{"ok":true,"outcome":"ok|early_crash|early_timeout|early_oom|no_exec","execs":0,"late_crash":false,"artifact":null},
- "coverage":{"final_cov":0,"empty_cov":0,"first_input_cov":0,"gain":0,"target_in_source":true,"target_covered":true,"target_method":"print_coverage|llvm-cov"},
+ "coverage":{"final_cov":0,"empty_cov":0,"first_input_cov":0,"gain":0,"min_gain":10,"target_in_source":true,"target_covered":true,"target_method":"print_coverage|llvm-cov"},
  "verdict":"pass|fail","fail_reason":null}
 ```
+*Changed v1.2:* `gate_version` "2" = the per-function MIN_GAIN of E3; `coverage.min_gain` records the value used.
 
 **`train.jsonl` / `val.jsonl`** (chat format for training):
 ```json

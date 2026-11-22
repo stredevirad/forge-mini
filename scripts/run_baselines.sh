@@ -1,32 +1,42 @@
 #!/usr/bin/env bash
 # M8: real `untuned` + `fewshot` baselines on the laptop CPU, eval protocol v1.1 (1 greedy + 5 @ T=0.8 per function).
+# Prompt version = forge.prompts.PROMPT_VERSION (frozen at the git tag of the same name). SPLIT=heldout (default) or dev.
 # Resumable: rerun the same command; generated and gated samples are skipped. Long: run it detached, e.g.
 #   systemd-run --user --unit=forge-m8-baselines --working-directory=$HOME/forge-mini \
 #     -p StandardOutput=append:$HOME/forge-mini/runs/logs/m8_baselines.log \
 #     -p StandardError=append:$HOME/forge-mini/runs/logs/m8_baselines.log -- bash scripts/run_baselines.sh
-# Steps: preflight (G3 decided, prompt frozen at tag harness_v1, student GGUF SHA-256, 15 frozen held-out functions)
+# Steps: preflight (G3 decided, prompt + inventory + gate code frozen at the prompt-version tag, student GGUF SHA-256,
+#   held-out = the 15 frozen functions; data/functions.jsonl regenerated and its SHA-256 recorded)
 #   -> llama-server with the student GGUF -> generate every held-out function per condition -> stop the server
 #   -> gate EVERY harness (4 workers: no model server running, Rule 16) -> completeness check
 #   -> metrics.json, results.md (table), review.md (hand-review sheet), summary.md.
-# Env overrides: CONFIG (student config), OUT (output dir), JOBS (gate workers), CONDITIONS.
+# Env overrides: CONFIG (student config), SPLIT, OUT (output dir), JOBS (gate workers), CONDITIONS, FORGE_CTX (server ctx).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 PY="$ROOT/.venv/bin/python"
 CONFIG="${CONFIG:-config/student.local.yaml}"
-OUT="${OUT:-data/m8}"
+TAG="$("$PY" -c 'from forge.prompts import PROMPT_VERSION; print(PROMPT_VERSION)')"
+SPLIT="${SPLIT:-heldout}"
+if [[ "$SPLIT" == heldout ]]; then DEF_OUT="data/m8_$TAG"; else DEF_OUT="data/${SPLIT}_$TAG"; fi
+[[ "$TAG" == harness_v1 ]] && DEF_OUT=data/m8      # where the v1 run lives
+OUT="${OUT:-$DEF_OUT}"
 JOBS="${JOBS:-4}"
 CONDITIONS="${CONDITIONS:-untuned fewshot}"
-TAG=harness_v1
-LABEL="laptop CPU, prompt v1 (harness_v1 + fewshot_v1), Qwen2.5-Coder-1.5B-Instruct Q4_K_M via llama.cpp"
+export FORGE_CTX="${FORGE_CTX:-16384}"   # 8192 per slot: harness_v2 few-shot prompts reach ~4.0k tokens + 1200 out
+LABEL="laptop CPU, split $SPLIT, prompt $TAG (+ few-shot set of the same version), gate v$("$PY" -c 'from forge.gate import GATE_VERSION; print(GATE_VERSION)'), Qwen2.5-Coder-1.5B-Instruct Q4_K_M via llama.cpp"
 mkdir -p "$OUT" runs/logs
 ts() { date '+%F %T'; }
 
 echo "== [$(ts)] preflight"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "preflight: git tag $TAG missing (freeze the prompt first)" >&2; exit 2; }
-if ! git diff --quiet "$TAG" -- prompts/ forge/prompts.py forge/fewshot.py config/models.yaml; then
-  echo "preflight: prompt/few-shot/sampling files differ from tag $TAG — a prompt change needs a new prompt_version" >&2; exit 2
-fi
+FROZEN=(prompts/ forge/prompts.py forge/fewshot.py forge/headers.py forge/inventory.py forge/gate.py config/models.yaml
+        config/inventory.yaml config/gate.yaml config/min_gain.json)
+for f in "${FROZEN[@]}"; do [[ -e "$f" ]] || continue; git diff --quiet "$TAG" -- "$f" || {
+  echo "preflight: $f differs from tag $TAG — a prompt/inventory/gate change needs a new prompt_version" >&2; exit 2; }; done
+"$PY" -m forge.inventory > "$OUT.inventory.log" 2>&1 || { cat "$OUT.inventory.log" >&2; exit 2; }
+mkdir -p "$OUT"; mv "$OUT.inventory.log" "$OUT/inventory.log"
+sha256sum data/functions.jsonl config/min_gain.json > "$OUT/inputs.sha256"
 "$PY" -m forge.fewshot check
 MODEL="$("$PY" - "$CONFIG" <<'PY'
 import hashlib, json, sys, yaml
@@ -42,17 +52,20 @@ assert h.hexdigest() == cfg["model_sha256"], f"model SHA-256 mismatch: {h.hexdig
 fns = [json.loads(l) for l in open("data/functions.jsonl")]
 held = sorted(r["name"] for r in fns if r["split"] == "heldout")
 frozen = json.load(open("config/heldout_sample.json"))
-want = sorted(frozen["cmp"] + frozen["libcsv"]) if "cmp" in frozen else None
-assert len(held) == 15 and (want is None or held == want), "held-out set is not the frozen 15"
+want = sorted(n for v in frozen.values() for n in v)
+assert held == want, "held-out set is not the frozen 15"
 print(cfg["model_file"])
 PY
 )"
-echo "preflight ok: model $MODEL, tag $TAG ($(git rev-parse --short "$TAG^{commit}")), conditions: $CONDITIONS"
+PER_FN="$("$PY" -c 'import yaml; e=yaml.safe_load(open("config/models.yaml"))["sampling"]["eval"]; print(e["greedy"]["samples_per_fn"]+e["sampled"]["samples_per_fn"])')"
+N_FNS="$("$PY" -c "import json; print(sum(json.loads(l)['split']=='$SPLIT' for l in open('data/functions.jsonl')))")"
+EXPECT=$(( N_FNS * PER_FN ))
+echo "preflight ok: model $MODEL, tag $TAG ($(git rev-parse --short "$TAG^{commit}")), split $SPLIT ($N_FNS fns x $PER_FN = $EXPECT per condition), conditions: $CONDITIONS, ctx $FORGE_CTX"
 
 need_gen=0
 for c in $CONDITIONS; do
   n=$( [[ -f "$OUT/gen_$c.jsonl" ]] && wc -l < "$OUT/gen_$c.jsonl" || echo 0 )
-  [[ "$n" -ge 90 ]] || need_gen=1
+  [[ "$n" -ge "$EXPECT" ]] || need_gen=1
 done
 if [[ $need_gen == 1 ]]; then
   echo "== [$(ts)] start llama-server"
@@ -62,7 +75,7 @@ if [[ $need_gen == 1 ]]; then
     for attempt in 1 2 3; do
       echo "== [$(ts)] generate $c (attempt $attempt)"
       t0=$(date +%s)
-      rc=0; "$PY" -m forge.client --config "$CONFIG" --condition "$c" --split heldout --out "$OUT/gen_$c.jsonl" \
+      rc=0; "$PY" -m forge.client --config "$CONFIG" --condition "$c" --split "$SPLIT" --out "$OUT/gen_$c.jsonl" \
         > "$OUT/client_stats_$c.json" || rc=$?
       echo "{\"condition\": \"$c\", \"attempt\": $attempt, \"wall_s\": $(( $(date +%s) - t0 )), \"rc\": $rc}" >> "$OUT/gen_wall.jsonl"
       cat "$OUT/client_stats_$c.json"
@@ -85,9 +98,10 @@ for c in $CONDITIONS; do
 done
 
 echo "== [$(ts)] completeness + schema"
-"$PY" - "$OUT" $CONDITIONS <<'PY'
+"$PY" - "$OUT" "$EXPECT" "$SPLIT" $CONDITIONS <<'PY'
 import json, sys, jsonschema
-out, conds = sys.argv[1], sys.argv[2:]
+out, expect, split, conds = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+n_fns = sum(json.loads(l)["split"] == split for l in open("data/functions.jsonl"))
 gs, qs = json.load(open("schemas/gen.schema.json")), json.load(open("schemas/gate.schema.json"))
 for c in conds:
     gen = [json.loads(l) for l in open(f"{out}/gen_{c}.jsonl")]
@@ -96,17 +110,18 @@ for c in conds:
     for r in gate.values(): jsonschema.validate(r, qs)
     ids = {r["sample_id"] for r in gen}
     fns = {r["fn_id"] for r in gen}
-    assert len(gen) == len(ids) == 90 and len(fns) == 15, f"{c}: {len(gen)} rows, {len(ids)} ids, {len(fns)} fns"
+    assert len(gen) == len(ids) == expect and len(fns) == n_fns, f"{c}: {len(gen)} rows, {len(ids)} ids, {len(fns)} fns"
     missing = ids - set(gate)
     assert not missing, f"{c}: {len(missing)} harnesses not gated"
     assert all(r["condition"] == c for r in gen)
-    print(f"{c}: 90 harnesses / 15 functions, all gated, schema-valid")
+    print(f"{c}: {expect} harnesses / {n_fns} functions, all gated, schema-valid")
 PY
 
 echo "== [$(ts)] metrics, table, review sheet"
 GENS=(); GATES=()
 for c in $CONDITIONS; do GENS+=(--gen "$OUT/gen_$c.jsonl"); GATES+=(--gate "$OUT/gate_$c.jsonl"); done
-"$PY" -m forge.evaluate metrics "${GENS[@]}" "${GATES[@]}" --json "$OUT/metrics.json" >/dev/null
+ALL=""; [[ "$SPLIT" == heldout ]] || ALL=--all-splits
+"$PY" -m forge.evaluate metrics "${GENS[@]}" "${GATES[@]}" $ALL --json "$OUT/metrics.json" >/dev/null
 "$PY" -m forge.report table --metrics "$OUT/metrics.json" --label "$LABEL" > "$OUT/results.md"
 "$PY" -m forge.report review "${GENS[@]}" "${GATES[@]}" --out "$OUT/review.md" --per-condition 10 --seed 1
 : > "$OUT/summary.md"

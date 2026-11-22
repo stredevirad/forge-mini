@@ -99,6 +99,33 @@ def parse_header(header: Path, include_dir: Path) -> list[Decl]:
     return list(out.values())
 
 
+def add_v2_fields(records: list[dict], inv: dict) -> None:
+    """harness_v2 (Kirito 2026-11-22, after the M8 v1 failure analysis): the SAME rule for every library.
+
+    - `signature`: re-rendered from a parse WITH system include paths (forge.headers), so size_t/bool/function
+      pointers are correct. The M3 parse above is kept only for classification, so fuzzable sets and splits are
+      byte-identical to M3/M3b (tests).
+    - `setup_context`: lifecycle declarations + type definitions for the target's argument types (forge.headers),
+      capped at forge.headers.SETUP_BUDGET C tokens.
+    Headers parsed = the one a harness includes (`include_as`) if set, else every listed header.
+    """
+    from forge import headers as H
+
+    by_lib: dict[str, list[dict]] = {}
+    for r in records:
+        by_lib.setdefault(r["lib"], []).append(r)
+    for lib, recs in by_lib.items():
+        lc = inv["libs"][lib]
+        inc = ROOT / "third_party" / "build" / lib / "include"
+        hs = [inc / lc["include_as"]] if "include_as" in lc else [inc / h for h in (lc.get("headers") or [lc["header"]])]
+        api = H.parse_lib(hs, inc)
+        for r in recs:
+            if r["name"] not in api.funcs:
+                raise KeyError(f"{r['fn_id']}: not found by the corrected header parse")
+            r["signature"] = api.funcs[r["name"]].decl.rstrip(";")
+            r["setup_context"] = H.setup_context(api, r["name"])
+
+
 def load_cfg() -> tuple[dict, dict]:
     inv = yaml.safe_load((ROOT / "config" / "inventory.yaml").read_text())
     libs = yaml.safe_load((ROOT / "config" / "libs.yaml").read_text())
@@ -162,6 +189,7 @@ def build_records(inv: dict, libs: dict) -> tuple[list[dict], dict]:
                 r["split"] = "heldout"
                 out.append(r)
         stats["sampling"][lib] = {"seed": rule["seed"], "population": len(names), "cap": cap, "chosen": chosen}
+    add_v2_fields(out, inv)
     for lib in training + heldout:
         stats["libs"][lib]["by_split"] = {s: sum(1 for r in out if r["lib"] == lib and r["split"] == s)
                                          for s in ("train", "dev", "heldout")}

@@ -3,7 +3,8 @@
 status: FROZEN
 N_RUN: 20000
 MIN_EXECS: 1000
-MIN_GAIN: 10
+MIN_GAIN: 10            # v1.2: the CAP and fallback; per-function values come from min_gain_table
+min_gain_table: config/min_gain.json   # SPEC E3 changed v1.2 (Kirito 2026-11-22): min(10, ceil(0.5*E_fn)), FROZEN
 input_sensitivity_check: true   # G5: DECIDED ON (Kirito 2026-11-20)
 max_len: 4096
 per_input_timeout_s: 5

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start/stop the local stand-in teacher (llama-server) as a systemd user unit.
 #   scripts/serve_local.sh start [model.gguf] | stop | status
-# Serves: llama-server --jinja -c 8192 -np 2 -t 8 --port 8080 (MASTER M5). While it runs, gate workers <= 3 (Rule 16).
+# Serves: llama-server --jinja -c ${FORGE_CTX:-8192} -np 2 -t 8 --port 8080 (MASTER M5; per-slot context = ctx/2).
+# While it runs, gate workers <= 3 (Rule 16).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UNIT=forge-llama-server
@@ -16,7 +17,7 @@ case "${1:-status}" in
     mkdir -p "$ROOT/runs/logs"
     systemd-run --user --unit="$UNIT" --working-directory="$ROOT" -p MemoryMax=4G \
       -p StandardOutput=append:"$ROOT/runs/logs/llama_server.log" -p StandardError=append:"$ROOT/runs/logs/llama_server.log" \
-      -- "$BIN" -m "$model" --jinja -c 8192 -np 2 -t 8 --host 127.0.0.1 --port 8080
+      -- "$BIN" -m "$model" --jinja -c "${FORGE_CTX:-8192}" -np 2 -t 8 --host 127.0.0.1 --port 8080
     for i in $(seq 1 120); do
       if curl -sf http://127.0.0.1:8080/health >/dev/null; then echo "llama-server up after ${i}s"; exit 0; fi
       sleep 1
