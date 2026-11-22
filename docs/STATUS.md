@@ -27,6 +27,7 @@
 | M8 v2 held-out | PASS | fns ≥1 pass untuned 0→1→1, fewshot 2→3→2 (v1 → v1+gate v1.2 → v2); harness_v2 adds no held-out gain |
 | prompt freeze + 405B preflight | PASS | harness_v2 frozen (tag); no v2.1 (no presentation bug); held-out only at final eval; stand-in data v2; dry run OK |
 | gate v3 check 0 + sealing | PASS | teacher_ref sealed w/ sha256 verify; final-eval 'defines target/library symbol' category; check 0 (no lib symbol defined) |
+| final-eval tidy-up | PASS | final_eval gate-version check; SEALED auto-commit; batch-resume test 10/10 under load (+ check-0 race fixed); methods DRAFT.md |
 
 ## Run reports
 
@@ -179,3 +180,11 @@ FORGE-Mini · gate v3 + sealing · PASS
 - Final eval reports "defines target/library symbol" per condition (compare_runs; stages.md in results.md).
 - Audit (read-only): 0/78 passing harnesses define a library symbol (exact nm check); 22 target-defining harnesses all failed Check 1 (20 compile, 2 link "multiple definition"). Old gate: link error or Check 3; gap: a harness defining another exported symbol in an un-pulled archive member PASSED v2 (fixture libyaml/defines_lib_symbol).
 - Check 0 (gate v3): harness.o defined symbols ∩ lib exports (nm) → defines_library_symbol before link. Fixtures 22/22 ×3. Held-out not re-run. Corrected the "defines target" counts in D-2026-11-22-4 (6→42 untuned, not 21→51).
+
+### 2026-11-23 — tidy-up before the 405B details (final-eval checks, auto-commit, test fixes, methods draft)
+FORGE-Mini · final-eval tidy-up · PASS
+- forge/final_eval.py: refuses unless all four conditions are gated with the same, current gate version (v3); records gate/prompt/toolchain; run_baselines + final_eval_teacher_ref check versions too (D-2026-11-22-9).
+- 405b_day.sh → scripts/commit_sealed.sh: SEALED line committed on its own branch, PR, squash-merge; refuses safely otherwise (D-2026-11-22-10).
+- test_batch_resume.sh kills at 5 rows (poll, 180 s timeout). Under make-test load: first 9/10, which exposed a real race in check 0's library_exports (fixed, regression test); then 10/10 twice. A load-only flake in the sandbox fork-bomb leftover check was fixed by waiting up to 15 s for teardown; background make tests 4/4.
+- docs/writeup/DRAFT.md: methods only, facts from the repo, TODOs for unknowns, placeholder result tables.
+- Waiting for the 405B operator details (G1).

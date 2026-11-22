@@ -90,7 +90,9 @@ else
   N_REF=$("$PY" -c "import json, yaml; e=yaml.safe_load(open('config/models.yaml'))['sampling']['eval']; print(sum(json.loads(l)['split']=='heldout' for l in open('data/functions.jsonl')) * (e['greedy']['samples_per_fn'] + e['sampled']['samples_per_fn']))")
   # Seal: record SHA-256 + row count in docs/DECISIONS.md (only once complete); final eval verifies it before gating.
   if "$PY" -m forge.sealed seal "$OUT/sealed/gen_teacher_ref.jsonl" --expect-rows "$N_REF"; then
-    echo "teacher_ref (held-out): SEALED until final eval (not gated, not summarised). COMMIT docs/DECISIONS.md (new SEALED line)."
+    echo "teacher_ref (held-out): SEALED until final eval (not gated, not summarised)."
+    # Commit the SEALED line on its own branch, PR + squash-merge (no manual step). Refuses safely if anything else changed.
+    bash scripts/commit_sealed.sh || echo "WARNING: SEALED line not committed automatically; commit docs/DECISIONS.md by hand"
   else
     echo "teacher_ref (held-out): incomplete, NOT sealed yet: rerun this script to resume, it seals when all $N_REF rows exist"
   fi

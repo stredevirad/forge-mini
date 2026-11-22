@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -60,20 +61,29 @@ def parse_nm(text: str) -> set[str]:
     return out
 
 
+_EXPORTS_LOCK = threading.Lock()
+
+
 def library_exports(lib: str) -> frozenset[str]:
-    """Symbols the instrumented archive defines and exports (sanitizer/coverage internals excluded), via the sandbox."""
-    if lib not in _EXPORTS:
-        job = ROOT / "runs" / "gate_exports" / lib
-        shutil.rmtree(job, ignore_errors=True)
-        job.mkdir(parents=True)
-        r = sb(job, 90, NM, "--defined-only", "--extern-only", f"/deps/{lib}/lib{lib}.a")
-        if r.returncode != 0:
-            raise InfraError(f"nm on lib{lib}.a failed: {r.stderr[-300:]}")
-        _EXPORTS[lib] = frozenset(n for n in parse_nm(r.stdout)
-                                  if not n.startswith(("__", ".", "asan.", "sancov.")))
-        if not _EXPORTS[lib]:
-            raise InfraError(f"no exported symbols found in lib{lib}.a")
-    return _EXPORTS[lib]
+    """Symbols the instrumented archive defines and exports (sanitizer/coverage internals excluded), via the sandbox.
+    Thread-safe within a process (lock) and across processes (a fresh scratch dir per lookup): parallel gate workers
+    and concurrent gate runs must not share a job directory."""
+    with _EXPORTS_LOCK:
+        if lib not in _EXPORTS:
+            base = ROOT / "runs" / "gate_exports"
+            base.mkdir(parents=True, exist_ok=True)
+            job = Path(tempfile.mkdtemp(prefix=f"{lib}-", dir=base))
+            try:
+                r = sb(job, 90, NM, "--defined-only", "--extern-only", f"/deps/{lib}/lib{lib}.a")
+            finally:
+                shutil.rmtree(job, ignore_errors=True)
+            if r.returncode != 0:
+                raise InfraError(f"nm on lib{lib}.a failed: {r.stderr[-300:]}")
+            ex = frozenset(n for n in parse_nm(r.stdout) if not n.startswith(("__", ".", "asan.", "sancov.")))
+            if not ex:
+                raise InfraError(f"no exported symbols found in lib{lib}.a")
+            _EXPORTS[lib] = ex
+        return _EXPORTS[lib]
 
 
 _MIN_GAIN_TABLE: dict | None = None

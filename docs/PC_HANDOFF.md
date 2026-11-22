@@ -59,6 +59,10 @@ sample at T=0 + 5 at T=0.8 per function, `config/models.yaml`.
   Without the flag the script refuses held-out.
 - teacher_ref: `FORGE_FINAL_EVAL=1 bash scripts/final_eval_teacher_ref.sh`. It first verifies the sealed
   `data/405b/sealed/gen_teacher_ref.jsonl` against the SHA-256 recorded in DECISIONS.md on the 405B day, then gates it.
+- Final report: `FORGE_FINAL_EVAL=1 python -m forge.final_eval --out data/final_eval --cond teacher_ref <gen> <gate>
+  --cond untuned ... --cond fewshot ... --cond tuned ...`. It refuses unless all four conditions cover the 15
+  functions with the frozen prompt and all are gated with the same, current gate version (v3), and it records that
+  version in final_metrics.json.
 - Report per condition, with its own failure category "defines target/library symbol"
   (`scripts/compare_runs.py`, included in `results.md` by run_baselines.sh).
 - Then gate every harness and build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).

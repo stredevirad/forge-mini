@@ -29,7 +29,9 @@ What it does:
    it's generated today because the 405B is only available today, but it is not gated, summarised or opened until
    the final eval, where all four conditions are gated once together.
    When all 90 rows are written, the script seals the file: its SHA-256 and row count are appended to
-   `docs/DECISIONS.md` (**commit that change**). The final eval refuses to gate it unless the hash still matches.
+   `docs/DECISIONS.md`, and `scripts/commit_sealed.sh` commits that line on its own branch, opens a PR and
+   squash-merges it (nothing to commit by hand). It refuses safely (and says so) if the checkout isn't on a clean
+   `main`. The final eval refuses to gate the file unless the hash still matches.
 4. **Gate** the teacher file (resumable) → `gate_teacher.jsonl`.
 5. **Summary** per library → `summary_teacher.md`.
 

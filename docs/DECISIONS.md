@@ -602,3 +602,40 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
 - `run_baselines.sh` used to compare the gate files with the prompt tag as well. It now checks only the prompt and
   inventory files: the gate is versioned on its own (`gate_version` in every row, behaviour pinned by the fixture
   tests). Without this, the approved gate v3 would have blocked the final eval.
+
+## 2026-11-22 (night) Kirito: tidy-up before the 405B details arrive
+
+### D-2026-11-22-9 — the final eval records the gate version and refuses mixed versions
+- `forge/final_eval.py` (requires `FORGE_FINAL_EVAL=1`) is the final report over all four conditions. It refuses unless:
+  - exactly teacher_ref, untuned, fewshot and tuned are given;
+  - each covers all 15 held-out functions with the frozen prompt_version;
+  - every harness is gated;
+  - all gate rows of all four conditions carry the same `gate_version`, equal to the current one (**v3**).
+
+  It writes the gate version, prompt version and toolchain id into `final_metrics.json`. Tests: tests/eval/test_final_eval.py.
+- The same check runs per run in `run_baselines.sh` (completeness step; it writes `run_info.json`) and in
+  `final_eval_teacher_ref.sh` after gating. A resumed gate file can't silently mix versions.
+
+### D-2026-11-22-10 — SEALED line committed automatically on the 405B day
+- `405b_day.sh` calls `scripts/commit_sealed.sh` right after a successful seal. It checks:
+  - the checkout is on `main`;
+  - `docs/DECISIONS.md` is the only change;
+  - every added line is a SEALED record or its header.
+
+  It then commits on its own branch `m405b-sealed-<timestamp>`, pushes, opens a PR and squash-merges it (standing
+  permission; no force-push, no branch deletion). If any check fails it changes nothing and prints a warning.
+  Tests use a throwaway local repo and a stub `gh` (tests/client/test_commit_sealed.py).
+
+### Batch-resume test fix, and a race in Check 0 it found
+- `tests/gate/test_batch_resume.sh` now kills the batch once `KILL_AT_ROWS` (5) rows exist, polling every 0.1 s with a
+  180 s timeout, instead of after a fixed 6 s.
+- **Real bug, found by running it 10× under `make test` load:** 9/10 passed. Check 0's `library_exports()` (PR #19)
+  used one fixed scratch dir per library, so parallel gate workers or concurrent gate processes raced on it
+  (FileExistsError / FileNotFoundError) and the batch crashed. With 3–4 gate workers this could have hit the 405B day.
+- **Fixed:** a lock plus a fresh `mkdtemp` scratch dir per lookup. Regression test: 16 threads × fresh cache plus 6
+  processes. The old code fails it 16/16; the new code passes. Gate verdicts are unchanged (gate_version stays 3; the
+  fixture contract passes).
+- **Also found under load:** 1 of 5 background `make test` runs failed the sandbox check "no fork-bomb processes left
+  on host" (186 still listed). Containment held: 252 children, then EAGAIN. The check ran `pgrep` right after
+  `sandbox_run` returned, while systemd was still tearing down the scope. It now waits up to 15 s and still fails if
+  any process survives longer. No sandbox limit was changed.

@@ -20,11 +20,21 @@ with open(w / "gen.jsonl", "w") as f:
 EOF
 setsid "$PY" -m forge.gate batch --in "$W/gen.jsonl" --out "$W/gate.jsonl" --jobs 2 2>"$W/run1.err" &
 P=$!
-sleep "${KILL_AFTER:-6}"
+# Kill once KILL_AT_ROWS rows exist (poll every 0.1 s, give up after KILL_TIMEOUT s) instead of after a fixed delay:
+# the old fixed 6 s could fire before the first row under load, or after the last one on a fast machine.
+KILL_AT_ROWS="${KILL_AT_ROWS:-5}"; KILL_TIMEOUT="${KILL_TIMEOUT:-180}"
+start=$(date +%s); n=0
+while :; do
+  n=$(grep -c . "$W/gate.jsonl" 2>/dev/null || true); n=${n:-0}
+  (( n >= KILL_AT_ROWS )) && break
+  kill -0 "$P" 2>/dev/null || break                                  # batch finished on its own (unexpected)
+  (( $(date +%s) - start >= KILL_TIMEOUT )) && { echo "timeout: only $n rows after ${KILL_TIMEOUT}s"; break; }
+  sleep 0.1
+done
 kill -KILL -- "-$P" 2>/dev/null || kill -KILL "$P"
 wait "$P" 2>/dev/null
 n1=$(wc -l < "$W/gate.jsonl" 2>/dev/null || echo 0)
-echo "killed after ${KILL_AFTER:-6}s with $n1 records written"
+echo "killed after $(( $(date +%s) - start ))s at >= $KILL_AT_ROWS rows: $n1 records written"
 "$PY" -m forge.gate batch --in "$W/gen.jsonl" --out "$W/gate.jsonl" --jobs 2 2>"$W/run2.err"
 rc=$?
 tail -1 "$W/run2.err"
