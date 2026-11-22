@@ -57,7 +57,10 @@ All four conditions on held-out, once, with the frozen prompt `harness_v2`. Same
 sample at T=0 + 5 at T=0.8 per function, `config/models.yaml`.
 - untuned + fewshot (+ tuned via its own config): `FORGE_FINAL_EVAL=1 bash scripts/run_baselines.sh`.
   Without the flag the script refuses held-out.
-- teacher_ref: gate the sealed `data/405b/sealed/gen_teacher_ref.jsonl` from the 405B day.
+- teacher_ref: `FORGE_FINAL_EVAL=1 bash scripts/final_eval_teacher_ref.sh`. It first verifies the sealed
+  `data/405b/sealed/gen_teacher_ref.jsonl` against the SHA-256 recorded in DECISIONS.md on the 405B day, then gates it.
+- Report per condition, with its own failure category "defines target/library symbol"
+  (`scripts/compare_runs.py`, included in `results.md` by run_baselines.sh).
 - Then gate every harness and build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
 The M8 v1/v2 held-out numbers are provisional development numbers.
 All conditions in the final fuzz campaign must run on the **same machine**.

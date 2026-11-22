@@ -87,7 +87,13 @@ else
   mkdir -p "$OUT/sealed"
   "$PY" -m forge.client --config "$CONFIG" --condition teacher_ref --split heldout --out "$OUT/sealed/gen_teacher_ref.jsonl" \
     > "$OUT/sealed/client_stats.json"
-  echo "teacher_ref (held-out): $(wc -l < "$OUT/sealed/gen_teacher_ref.jsonl") rows written to $OUT/sealed/ — SEALED until final eval (not gated, not summarised)"
+  N_REF=$("$PY" -c "import json, yaml; e=yaml.safe_load(open('config/models.yaml'))['sampling']['eval']; print(sum(json.loads(l)['split']=='heldout' for l in open('data/functions.jsonl')) * (e['greedy']['samples_per_fn'] + e['sampled']['samples_per_fn']))")
+  # Seal: record SHA-256 + row count in docs/DECISIONS.md (only once complete); final eval verifies it before gating.
+  if "$PY" -m forge.sealed seal "$OUT/sealed/gen_teacher_ref.jsonl" --expect-rows "$N_REF"; then
+    echo "teacher_ref (held-out): SEALED until final eval (not gated, not summarised). COMMIT docs/DECISIONS.md (new SEALED line)."
+  else
+    echo "teacher_ref (held-out): incomplete, NOT sealed yet: rerun this script to resume, it seals when all $N_REF rows exist"
+  fi
 fi
 # Gate + summarise what may be looked at today: teacher (training data); in a dry run also the dev teacher_ref path.
 CONDS=teacher; [[ $DRY == 1 ]] && CONDS="teacher teacher_ref"

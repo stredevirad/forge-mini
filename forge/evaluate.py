@@ -22,6 +22,7 @@ import argparse
 import concurrent.futures as cf
 import json
 import os
+import re
 import shutil
 import statistics
 import sys
@@ -40,6 +41,24 @@ def read_jsonl(paths: list[str]) -> list[dict]:
     for p in paths:
         rows += [json.loads(l) for l in Path(p).read_text().splitlines() if l.strip()]
     return rows
+
+
+_FN_DEF = re.compile(r"^[ \t]*(?!(?:if|for|while|switch|return|else|do)\b)([A-Za-z_][\w \t\*]*?)\b([A-Za-z_]\w*)\s*"
+                     r"\(([^;{}]*)\)\s*\{", re.M)
+
+
+def defined_functions(code: str | None) -> set[str]:
+    """Names of functions DEFINED (with a body) in C source; calls such as `if (f(x)) {` are not definitions.
+    Source-level only: used for replies that never reach the gate (no harness extracted). Gated harnesses are checked
+    exactly by gate check 0 (nm on the compiled object)."""
+    from forge.gate import strip_comments
+    return {m.group(2) for m in _FN_DEF.finditer(strip_comments(code or ""))}
+
+
+def reply_code(row: dict) -> str:
+    raw = row.get("raw_text") or ""
+    blocks = re.findall(r"```[a-zA-Z+]*\n(.*?)```", raw, re.S)
+    return "\n".join(blocks) if blocks else (row.get("harness_code") or raw)
 
 
 def is_greedy(row: dict) -> bool:

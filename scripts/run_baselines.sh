@@ -35,10 +35,11 @@ ts() { date '+%F %T'; }
 
 echo "== [$(ts)] preflight"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "preflight: git tag $TAG missing (freeze the prompt first)" >&2; exit 2; }
-FROZEN=(prompts/ forge/prompts.py forge/fewshot.py forge/headers.py forge/inventory.py forge/gate.py config/models.yaml
-        config/inventory.yaml config/gate.yaml config/min_gain.json)
+# The prompt + inventory must equal the prompt-version tag. The gate is versioned separately (gate_version in every
+# gate.jsonl row; its behaviour is pinned by the fixture tests), so a later gate soundness fix (v3) doesn't trip this.
+FROZEN=(prompts/ forge/prompts.py forge/fewshot.py forge/headers.py forge/inventory.py config/models.yaml config/inventory.yaml)
 for f in "${FROZEN[@]}"; do [[ -e "$f" ]] || continue; git diff --quiet "$TAG" -- "$f" || {
-  echo "preflight: $f differs from tag $TAG — a prompt/inventory/gate change needs a new prompt_version" >&2; exit 2; }; done
+  echo "preflight: $f differs from tag $TAG — a prompt/inventory change needs a new prompt_version" >&2; exit 2; }; done
 "$PY" -m forge.inventory > "$OUT.inventory.log" 2>&1 || { cat "$OUT.inventory.log" >&2; exit 2; }
 mkdir -p "$OUT"; mv "$OUT.inventory.log" "$OUT/inventory.log"
 sha256sum data/functions.jsonl config/min_gain.json > "$OUT/inputs.sha256"
@@ -128,6 +129,10 @@ for c in $CONDITIONS; do GENS+=(--gen "$OUT/gen_$c.jsonl"); GATES+=(--gate "$OUT
 ALL=""; [[ "$SPLIT" == heldout ]] || ALL=--all-splits
 "$PY" -m forge.evaluate metrics "${GENS[@]}" "${GATES[@]}" $ALL --json "$OUT/metrics.json" >/dev/null
 "$PY" -m forge.report table --metrics "$OUT/metrics.json" --label "$LABEL" > "$OUT/results.md"
+# failure stages per condition, incl. the "defines target/library symbol" category (DECISIONS D-2026-11-22-7)
+RUNSPEC="$TAG|$(IFS=,; echo "${GENS[*]}" | sed 's/--gen,//g')|$(IFS=,; echo "${GATES[*]}" | sed 's/--gate,//g')"
+"$PY" scripts/compare_runs.py --split "$SPLIT" --run "$RUNSPEC" > "$OUT/stages.md"
+cat "$OUT/stages.md" >> "$OUT/results.md"
 "$PY" -m forge.report review "${GENS[@]}" "${GATES[@]}" --out "$OUT/review.md" --per-condition 10 --seed 1
 : > "$OUT/summary.md"
 for c in $CONDITIONS; do

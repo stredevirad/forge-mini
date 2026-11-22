@@ -9,7 +9,7 @@
     "sample_id": {"type": "string", "minLength": 1},
     "harness_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
     "fn_id": {"type": "string", "pattern": "^[a-z0-9_]+:[A-Za-z_][A-Za-z0-9_]*$"},
-    "gate_version": {"enum": ["1", "2"]},
+    "gate_version": {"enum": ["1", "2", "3"]},
     "toolchain_id": {"type": "string"},
     "machine_id": {"type": "string"},
     "build": {"type": "object", "additionalProperties": false, "required": ["ok", "seconds", "stderr_tail"],
