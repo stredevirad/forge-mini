@@ -23,8 +23,8 @@
 | M6b cleanup | PASS | fp16 path: float16 compute + loss scaling (guarded, tested); bnb 0.50.2 pinned in requirements-train.txt; repo audit; scratch removed |
 | M8 failure analysis | PASS | report only (docs/results/m8_failure_analysis.md); nothing fixed; `git gc --prune=now` run (.git 119M → 564K) |
 | harness_v2 + gate v1.2 | PASS | signature fix, setup-API context (500 C-token budget), per-function MIN_GAIN; fixtures 20/20 |
-| v2 dev check | next | |
-| M8 v2 held-out | next | |
+| v2 dev check | PASS | untuned 2/13 greedy, 3/13 fns; fewshot 2/13 greedy, 6/13 fns (reported only) |
+| M8 v2 held-out | PASS | fns ≥1 pass untuned 0→1→1, fewshot 2→3→2 (v1 → v1+gate v1.2 → v2); harness_v2 adds no held-out gain |
 
 ## Run reports
 
@@ -155,3 +155,11 @@ FORGE-Mini · harness_v2 + gate v1.2 · PASS
 - harness_v2: setup-API context by one rule (lifecycle create/init/free fns of the argument types + their typedefs), 500 C-token budget chosen on train+dev only. Rules text identical to v1. fewshot_v2 = same fixtures.
 - Gate v1.2: MIN_GAIN = min(10, ceil(0.5·E_fn)) frozen in config/min_gain.json (136 fns, reproducible). Fixtures 20/20 as expected ×3, no flips.
 - Server ctx 16384 for v2 runs (few-shot prompts up to ~4k tokens).
+
+### 2026-11-22 — harness_v2 dev check + M8 v2 held-out (items 4–5)
+FORGE-Mini · M8 v2 · PASS
+- Dev (13 fns, v2): untuned greedy 2/13, sampled 6/65, ≥1 pass 3/13; fewshot 2/13, 9/65, 6/13. Reported only.
+- Held-out (v1 | v1 re-gated v1.2 | v2): untuned ≥1 pass 0|1|1, sampled 0|1|1 of 75; fewshot ≥1 pass 2|3|2, sampled 2|6|5 of 75, greedy 0|1|1 of 15.
+- Gate v1.2 explains the change; harness_v2 adds none on held-out; compile rate fell (untuned 16→6, fewshot 19→13 /90); cmp 0 builds.
+- All 180 v2 harnesses + 156 dev harnesses gated, 0 infra. Power loss at ~16:35 mid-run; resumed by sample_id at 22:06, no regeneration.
+- docs/results/m8_v1_vs_v2.md, docs/results/m8_v2_review_sheet.md. Nothing changed based on results.

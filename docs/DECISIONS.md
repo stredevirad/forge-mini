@@ -491,3 +491,19 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
 - **Planned order:** dev check (13 functions) is reported only, with no changes based on it, then held-out.
   The v1 held-out harnesses are also re-gated with gate v1.2 (data/m8_regate_v12) to separate the prompt effect from
   the gate effect. v1 files are untouched.
+
+### Results of the harness_v2 runs (2026-11-22) — reported only, nothing changed
+- **Dev check** (13 functions, reported before the held-out numbers were known; no change made):
+  - untuned: greedy 2/13, sampled 6/65, functions with ≥ 1 pass 3/13;
+  - fewshot: greedy 2/13, sampled 9/65, functions with ≥ 1 pass 6/13.
+- **Held-out** (15 functions; v1 → v1 harnesses re-gated v1.2 → v2), functions with ≥ 1 pass / sampled pass:
+  - untuned: 0 → 1 → 1 functions; 0 → 1 → 1 of 75 sampled;
+  - fewshot: 2 → 3 → 2 functions; 2 → 6 → 5 of 75 sampled; greedy 0 → 1 → 1 of 15.
+  - Gate v1.2 explains the gain; harness_v2 adds none on held-out.
+  - Compile rate dropped (untuned 16 → 6 / 90, fewshot 19 → 13 / 90). cmp stays at 0 passes and builds 0/120. Its
+    v1 arity/invented-API errors are mostly gone, but 23 untuned cmp replies have no entry point, plus new identifier
+    and type errors.
+  - Full table: docs/results/m8_v1_vs_v2.md.
+- The held-out v2 fewshot generation was interrupted by a power loss (~16:35, 35/90 written, file intact). It was
+  resumed by sample_id at 22:06, with the same tag, model and settings.
+- Per Kirito's rule, nothing (prompt, extractor, budget, gate) was changed because of these numbers.
