@@ -28,6 +28,8 @@ What it does:
    Held-out records go only into this eval condition (Rule 5). **SEALED** (Kirito 2026-11-22, DECISIONS D-2026-11-22-5):
    it's generated today because the 405B is only available today, but it is not gated, summarised or opened until
    the final eval, where all four conditions are gated once together.
+   When all 90 rows are written, the script seals the file: its SHA-256 and row count are appended to
+   `docs/DECISIONS.md` (**commit that change**). The final eval refuses to gate it unless the hash still matches.
 4. **Gate** the teacher file (resumable) → `gate_teacher.jsonl`.
 5. **Summary** per library → `summary_teacher.md`.
 

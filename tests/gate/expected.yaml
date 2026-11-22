@@ -8,6 +8,8 @@ expected:
   no_call: fail
   ignores_input: fail
   missing_nul: fail      # cjson, inih only (libyaml has no C-string API target)
+  redefines_target: fail     # cjson only: defines the target itself (check 0, gate v3)
+  defines_lib_symbol: fail   # libyaml only: good harness + defines another exported symbol (check 0, gate v3)
 # Expected reason families (checked by tests):
 reasons:
   crash: early_crash
@@ -16,3 +18,5 @@ reasons:
   missing_nul: early_crash
   no_call: target_not_covered
   ignores_input: input_insensitive
+  redefines_target: defines_library_symbol
+  defines_lib_symbol: defines_library_symbol

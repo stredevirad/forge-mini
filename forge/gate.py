@@ -24,7 +24,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SB = str(ROOT / "tools" / "sandbox_run")
-GATE_VERSION = "2"   # v2 (SPEC E3 changed v1.2): per-function MIN_GAIN from config/min_gain.json
+GATE_VERSION = "3"   # v2: per-function MIN_GAIN (SPEC v1.2); v3: check 0, no library symbol defined (SPEC v1.3)
 MACHINE_ID = os.environ.get("FORGE_MACHINE_ID", "laptop-125h")
 CC = "clang-23"
 HF = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g", "-O1"]
@@ -43,6 +43,37 @@ def load_config(path: str | Path | None = None) -> dict:
               "max_total_time_s", "build_timeout_s"):
         cfg[k] = int(cfg[k])
     return cfg
+
+
+_EXPORTS: dict[str, frozenset[str]] = {}
+NM = "llvm-nm"                     # from the sandbox PATH (/usr/lib/llvm-N/bin)
+_SYM_TYPES = set("TDBRVWCGSI")     # defined, externally visible symbol kinds in `nm` output
+
+
+def parse_nm(text: str) -> set[str]:
+    """Defined external symbol names from `llvm-nm --defined-only --extern-only` output."""
+    out = set()
+    for line in text.splitlines():
+        p = line.split()
+        if len(p) == 3 and p[1] in _SYM_TYPES:
+            out.add(p[2])
+    return out
+
+
+def library_exports(lib: str) -> frozenset[str]:
+    """Symbols the instrumented archive defines and exports (sanitizer/coverage internals excluded), via the sandbox."""
+    if lib not in _EXPORTS:
+        job = ROOT / "runs" / "gate_exports" / lib
+        shutil.rmtree(job, ignore_errors=True)
+        job.mkdir(parents=True)
+        r = sb(job, 90, NM, "--defined-only", "--extern-only", f"/deps/{lib}/lib{lib}.a")
+        if r.returncode != 0:
+            raise InfraError(f"nm on lib{lib}.a failed: {r.stderr[-300:]}")
+        _EXPORTS[lib] = frozenset(n for n in parse_nm(r.stdout)
+                                  if not n.startswith(("__", ".", "asan.", "sancov.")))
+        if not _EXPORTS[lib]:
+            raise InfraError(f"no exported symbols found in lib{lib}.a")
+    return _EXPORTS[lib]
 
 
 _MIN_GAIN_TABLE: dict | None = None
@@ -142,16 +173,28 @@ def check(lib: str, target: str, harness_src: str, cfg: dict, job: Path,
     job.mkdir(parents=True)
     (job / "harness.c").write_text(harness_src)
 
-    # Check 1 — build (compile + link inside the sandbox, ≤ build_timeout_s)
+    # Check 1 — build (compile + link inside the sandbox, ≤ build_timeout_s), with
+    # Check 0 (SPEC E3 changed v1.3) between compile and link: the harness object must not define any symbol the
+    # library archive exports (the target or anything else); it could otherwise replace library code.
     t0 = time.monotonic()
     b = sb(job, 90, "/bin/sh", "-c",
            f"{CC} {' '.join(HF)} -I/deps/{lib}/include -c harness.c -o harness.o && "
-           f"{CC} {' '.join(LINK)} harness.o /deps/{lib}/lib{lib}.a -o h")
+           f"{NM} --defined-only --extern-only harness.o > harness.syms")
+    clash: list[str] = []
+    if b.returncode == 0:
+        clash = sorted(parse_nm((job / "harness.syms").read_text()) & library_exports(lib))
+        if not clash:
+            b2 = sb(job, 90, "/bin/sh", "-c", f"{CC} {' '.join(LINK)} harness.o /deps/{lib}/lib{lib}.a -o h")
+            b = subprocess.CompletedProcess(b2.args, b2.returncode, b.stdout + b2.stdout, (b.stderr or "") + (b2.stderr or ""))
     secs = round(time.monotonic() - t0, 2)
-    rec["build"] = {"ok": b.returncode == 0 and secs <= cfg["build_timeout_s"], "seconds": secs,
-                    "stderr_tail": (b.stderr or "")[-1500:]}
+    tail = (b.stderr or "")
+    if clash:
+        tail += f"\ncheck0: harness defines symbol(s) exported by lib{lib}.a: {', '.join(clash)}\n"
+    rec["build"] = {"ok": b.returncode == 0 and not clash and secs <= cfg["build_timeout_s"], "seconds": secs,
+                    "stderr_tail": tail[-1500:]}
     if not rec["build"]["ok"]:
-        rec["fail_reason"] = "build_timeout" if secs > cfg["build_timeout_s"] else "build_error"
+        rec["fail_reason"] = ("defines_library_symbol" if clash else
+                              "build_timeout" if secs > cfg["build_timeout_s"] else "build_error")
         return rec, 1
 
     # Check 2 — run with fixed executions and seed

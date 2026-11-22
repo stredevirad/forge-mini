@@ -4,6 +4,8 @@
 <!-- v1.2 (2026-11-22, Kirito): E3 MIN_GAIN per function; E4 functions.jsonl `setup_context`, signature rendering and
      gate.jsonl `min_gain`/gate_version 2; prompt harness_v2. Marked "changed v1.2, see DECISIONS". Made AFTER the
      M8 v1 held-out results; every change is one rule applied to all libraries (train, dev, held-out) and the teacher. -->
+<!-- v1.3 (2026-11-22, Kirito): E3 gate Check 0 (no library-exported symbol defined by the harness); gate_version 3.
+     A soundness fix that can only reject harnesses; made after viewing held-out. Marked "changed v1.3". -->
 
 ## PART E — SPEC v1 (frozen; M0 copies this to `docs/SPEC.md`)
 
@@ -48,6 +50,11 @@ The exact bind list is an implementation detail. Debian 12 is usr-merged, so `/l
   - the library name;
   - the target function name;
   - a fixed per-library seed corpus `corpus/seed/<lib>/`, committed, small (≤ 20 files, ≤ 4 KB each). Seeds are written by hand or taken from training libraries' test data only. Held-out seeds are the empty file plus 3 tiny generic inputs (`{}`, `a`, `\n`).
+- **Check 0 — Symbol soundness (changed v1.3, see DECISIONS).** After compiling (inside the sandbox) and before
+  linking, list the harness object's defined external symbols (`llvm-nm --defined-only --extern-only harness.o`) and
+  the symbols the instrumented library archive exports (same command on `lib<lib>.a`, sanitizer/coverage internals
+  `__*` excluded). Any overlap (the target or any other library symbol) fails with
+  `fail_reason = defines_library_symbol`; the harness is not linked or run. Applies to every condition, teacher data included.
 - **Check 1 — Build.** Compiles and links per E1 inside the sandbox within 60 s. Fails on any compile or link error.
 - **Check 2 — Run.** Command: `./h -runs=$N_RUN -seed=1 -max_len=4096 -timeout=5 -rss_limit_mb=1536 -max_total_time=180 -print_final_stats=1 -print_coverage=1 <job_corpus_copy_of_seed>`.
   - **Fail** if a crash, timeout, OOM or sanitizer report happens before `MIN_EXECS` executions. That counts as a harness bug (`outcome=early_crash|early_timeout|early_oom`). Also fail if 0 inputs execute.
@@ -91,13 +98,15 @@ a fixed 500 C-token budget. Fuzzable classification and splits are unchanged.
 
 **`gate.jsonl`** (one per gated harness):
 ```json
-{"sample_id":"...","harness_sha256":"...","fn_id":"...","gate_version":"1|2","toolchain_id":"...","machine_id":"laptop-125h",
+{"sample_id":"...","harness_sha256":"...","fn_id":"...","gate_version":"1|2|3","toolchain_id":"...","machine_id":"laptop-125h",
  "build":{"ok":true,"seconds":0.0,"stderr_tail":"..."},
  "run":{"ok":true,"outcome":"ok|early_crash|early_timeout|early_oom|no_exec","execs":0,"late_crash":false,"artifact":null},
  "coverage":{"final_cov":0,"empty_cov":0,"first_input_cov":0,"gain":0,"min_gain":10,"target_in_source":true,"target_covered":true,"target_method":"print_coverage|llvm-cov"},
  "verdict":"pass|fail","fail_reason":null}
 ```
 *Changed v1.2:* `gate_version` "2" = the per-function MIN_GAIN of E3; `coverage.min_gain` records the value used.
+*Changed v1.3:* `gate_version` "3" = + Check 0; `fail_reason` may be `defines_library_symbol` (then `build.ok` = false
+and `build.stderr_tail` ends with the clashing symbol names).
 
 **`train.jsonl` / `val.jsonl`** (chat format for training):
 ```json

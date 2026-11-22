@@ -26,6 +26,7 @@
 | v2 dev check | PASS | untuned 2/13 greedy, 3/13 fns; fewshot 2/13 greedy, 6/13 fns (reported only) |
 | M8 v2 held-out | PASS | fns ≥1 pass untuned 0→1→1, fewshot 2→3→2 (v1 → v1+gate v1.2 → v2); harness_v2 adds no held-out gain |
 | prompt freeze + 405B preflight | PASS | harness_v2 frozen (tag); no v2.1 (no presentation bug); held-out only at final eval; stand-in data v2; dry run OK |
+| gate v3 check 0 + sealing | PASS | teacher_ref sealed w/ sha256 verify; final-eval 'defines target/library symbol' category; check 0 (no lib symbol defined) |
 
 ## Run reports
 
@@ -171,3 +172,10 @@ FORGE-Mini · prompt freeze + 405B preflight · PASS
 - harness_v2 frozen as the eval + teacher prompt (tag harness_v2, test pins it). All four conditions run on held-out once at final eval; v1/v2 held-out numbers provisional; held-out viewed twice in development. run_baselines refuses held-out without FORGE_FINAL_EVAL=1; 405b_day checks the tag and seals teacher_ref.
 - Stand-in data regenerated with harness_v2 (scripts/standin_data.sh): dataset train 10 / val 7; notebook relabel workaround removed. make test 150/150.
 - `405b_day.sh --dry-run` (teacher.local.yaml): preflight + 3 teacher + 12 teacher_ref (dev) generated, gated, summarised; rc 0. Real day: 574 requests (484 teacher + 90 sealed teacher_ref).
+
+### 2026-11-22 — sealed teacher_ref, final-eval category, gate Check 0 (soundness)
+FORGE-Mini · gate v3 + sealing · PASS
+- teacher_ref: generated on the 405B day into data/405b/sealed/, sealed (SHA-256 + rows appended to DECISIONS); final_eval_teacher_ref.sh verifies before gating.
+- Final eval reports "defines target/library symbol" per condition (compare_runs; stages.md in results.md).
+- Audit (read-only): 0/78 passing harnesses define a library symbol (exact nm check); 22 target-defining harnesses all failed Check 1 (20 compile, 2 link "multiple definition"). Old gate: link error or Check 3; gap: a harness defining another exported symbol in an un-pulled archive member PASSED v2 (fixture libyaml/defines_lib_symbol).
+- Check 0 (gate v3): harness.o defined symbols ∩ lib exports (nm) → defines_library_symbol before link. Fixtures 22/22 ×3. Held-out not re-run. Corrected the "defines target" counts in D-2026-11-22-4 (6→42 untuned, not 21→51).

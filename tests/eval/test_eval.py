@@ -191,3 +191,25 @@ def test_campaign_tiny_real(tmp_path):
     assert s["untuned"]["runs"] == 2 and s["untuned"]["min_cov"] > 0
     evaluate.campaign(gen, gate, out, runs=2, seconds=2, jobs=2)
     assert len(out.read_text().splitlines()) == 2
+
+
+def test_defined_functions_not_calls():
+    code = ("static int h(void *u) { return 0; }\nint cJSON_Parse(const char *v) {\n return 0; }\n"
+            "int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n) {\n  if (cJSON_Parse(x)) {\n  }\n"
+            "  while (f(y)) { }\n  return 0;\n}\n// int commented(void) {\n")
+    assert evaluate.defined_functions(code) == {"h", "cJSON_Parse", "LLVMFuzzerTestOneInput"}
+
+
+def test_final_eval_defines_category(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("compare_runs", ROOT / "scripts" / "compare_runs.py")
+    cr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cr)
+    monkeypatch.setattr(cr, "exports", lambda lib: frozenset({"lib_other"}))
+    row = lambda raw: {"fn_id": "h:tgt", "raw_text": raw, "harness_code": None}
+    nh = {"verdict": "fail", "fail_reason": "no_harness_extracted"}
+    assert cr.stage({"verdict": "fail", "fail_reason": "defines_library_symbol"}) == cr.DEFINES
+    assert cr.stage(nh, row("```c\nint tgt(int x) {\n return x; }\n```")) == cr.DEFINES          # defines the target
+    assert cr.stage(nh, row("```c\nvoid lib_other(void) {\n}\n```")) == cr.DEFINES              # another lib symbol
+    assert cr.stage(nh, row("```c\nint main(void) {\n if (tgt(1)) {\n }\n}\n```")) == "no harness"   # only calls it
+    assert cr.STAGES[0] == cr.DEFINES

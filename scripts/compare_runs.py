@@ -15,16 +15,38 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from forge.evaluate import metrics, read_jsonl  # noqa: E402
+from forge.evaluate import defined_functions, metrics, read_jsonl, reply_code  # noqa: E402
+
+DEFINES = "defines target/library symbol"
+_EXPORTS: dict[str, frozenset[str]] = {}
 
 
-def stage(g: dict | None) -> str:
+def exports(lib: str) -> frozenset[str]:
+    if lib not in _EXPORTS:
+        try:
+            from forge.gate import library_exports
+            _EXPORTS[lib] = library_exports(lib)
+        except Exception:   # noqa: BLE001 — no sandbox: fall back to the target name only
+            _EXPORTS[lib] = frozenset()
+    return _EXPORTS[lib]
+
+
+def stage(g: dict | None, row: dict | None = None) -> str:
+    """First failing gate stage. Final-eval category (Kirito 2026-11-22): a harness rejected by gate check 0, or a
+    reply that never became a harness but defines the target / another library-exported function, is counted as
+    DEFINES for every condition."""
     if g is None:
         return "ungated"
     fr = g["fail_reason"] or ""
     if g["verdict"] == "pass":
         return "pass"
+    if fr == "defines_library_symbol":
+        return DEFINES
     if fr == "no_harness_extracted":
+        if row is not None:
+            lib, target = row["fn_id"].split(":", 1)
+            if defined_functions(reply_code(row)) & ({target} | exports(lib)):
+                return DEFINES
         return "no harness"
     if fr.startswith("build"):
         return "build fail"
@@ -38,7 +60,7 @@ def stage(g: dict | None) -> str:
     return "input-insensitive"
 
 
-STAGES = ["no harness", "build fail", "crash < MIN_EXECS", "gain < MIN_GAIN", "target not reached",
+STAGES = [DEFINES, "no harness", "build fail", "crash < MIN_EXECS", "gain < MIN_GAIN", "target not reached",
           "input-insensitive", "pass", "ungated"]
 
 
@@ -59,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         st = collections.defaultdict(collections.Counter)
         passing = collections.defaultdict(set)
         for r in gen:
-            s = stage(q.get(r["sample_id"]))
+            s = stage(q.get(r["sample_id"]), r)
             st[r["condition"]][s] += 1
             if s == "pass":
                 passing[r["condition"]].add(r["fn_id"])

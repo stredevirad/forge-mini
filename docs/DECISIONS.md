@@ -520,8 +520,10 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
   context lines), and none is prose; there are no main() functions. **All 23 define the target function itself** (a
   body for e.g. `cmp_read_array`, a reimplementation) and nothing else.
   - The same failure mode was already in v1: all 5 of v1's untuned no-extract replies are the same thing.
-  - Replies that define the target function (any reply), held-out: untuned v1 21/90 → v2 51/90; fewshot 10/90 → 8/90.
-  - Dev v2: untuned 11/78, fewshot 7/78 (no dev entry point lost; there is no v1 dev run to compare with).
+  - Replies that define the target function (any reply), held-out: untuned v1 6/90 → v2 42/90; fewshot 0/90 → 0/90.
+  - Dev v2: untuned 1/78, fewshot 1/78 (the fewshot one is dev's single no-extract reply; no v1 dev run to compare with).
+  - *Corrected later on 2026-11-22.* The first count used a loose regex that also matched calls like
+    `if (f(x)) {`, giving 21→51, 10→8 and dev 11/7. The 23/23 and 5/5 findings were right.
 - **Decision (item 2 of Kirito's list): no change, no harness_v2.1.** (1) did not show a presentation defect: nothing
   is copied, echoed or redefined from the context. The rise in target re-implementation is a model behaviour seen
   only on held-out (no dev baseline exists), and changing the prompt for it would mean judging a prompt change on
@@ -550,3 +552,53 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
 - **Stand-in plumbing data regenerated with the frozen prompt:** `scripts/standin_data.sh` (same M5/M6 recipe) writes
   runs/standin_train_harness_v2 and runs/gen_smoke_harness_v2; `make dataset` reads them. The notebook test no longer
   relabels v1 rows. The v1 stand-in runs are kept.
+
+## 2026-11-22 (late) Kirito decisions: sealed teacher_ref, final-eval category, gate Check 0
+
+### D-2026-11-22-6 — teacher_ref sealed with a recorded hash (confirmed)
+- On the 405B day, `405b_day.sh` writes held-out teacher_ref to `data/405b/sealed/` and does not gate, summarise or open
+  it. When all rows exist, `forge.sealed seal` appends its SHA-256 and row count to this file, under "Sealed held-out
+  outputs" below. An incomplete run is not sealed; rerunning resumes and then seals.
+- At final eval, `scripts/final_eval_teacher_ref.sh` (requires `FORGE_FINAL_EVAL=1`) runs `forge.sealed verify` and
+  refuses on any hash or row mismatch, or a missing record. Only then does it gate. Tests: tests/client/test_sealed.py.
+
+### D-2026-11-22-7 — final-eval failure category "defines target/library symbol" (no prompt change)
+- Reported for each condition (`scripts/compare_runs.py`; run_baselines.sh appends it to results.md as stages.md).
+  It counts:
+  - gated harnesses rejected by Check 0 (exact, via nm);
+  - replies that never became a harness but define the target or another library-exported function (source-level).
+- No prompt change for self-written target functions (Kirito).
+
+### D-2026-11-22-8 — gate Check 0: harness may not define a library-exported symbol (soundness fix; can only reject)
+- **Disclosure:** decided after viewing held-out (the v2 log check found replies that re-implement the target).
+  It is a soundness fix: it can only turn a pass into a fail, never a fail into a pass. It applies to every condition,
+  teacher data included. Held-out was NOT re-run.
+- **Read-only audit first** (`scripts/audit_symbol_defs.py`), across every gated harness so far: fixtures, dev v2,
+  held-out v1 / v1 re-gated / v2, stand-in v1 + v2, gen-smoke, batch test, 405B dry runs.
+  - **0 of 78 passing harnesses define a library-exported symbol.** Each was checked exactly: compiled in the sandbox,
+    then nm.
+  - 22 gated harnesses define the target (source scan: held-out v2 19, v1 1 (also in the v1 re-gate), dev 1). All
+    failed Check 1:
+    - 20 with compile errors (mostly missing headers, undeclared identifiers, type errors);
+    - 2 at link, with "multiple definition of `cmp_read_s8` / `crc32_z`": the library object holding the target was
+      also pulled in.
+  - No v1/v2/dev verdict would change under Check 0.
+- **How the old gate handled it:**
+  - **Link error** when the harness also uses something from the same archive member as the symbol it defines
+    (duplicate definition).
+  - **Check 3** when nothing pulls that member in. The harness's own uninstrumented copy runs instead, so the target
+    is not covered and gain is low. Fixture `cjson/redefines_target.c` under gate v2: low_gain, target_not_covered,
+    input_insensitive.
+  - **Gap:** a correct harness that also defines another exported symbol living in an archive member it doesn't pull
+    in links fine and PASSED gate v2. Fixture `libyaml/defines_lib_symbol.c` defines `yaml_emitter_flush`
+    (writer.o): gate v2 pass, cov 1190.
+- **Check 0 (SPEC E3 changed v1.3, gate_version 3):**
+  - After compiling inside the sandbox, compare `llvm-nm --defined-only --extern-only harness.o` with the same
+    listing for `lib<lib>.a` (excluding `__*`).
+  - Any overlap → `defines_library_symbol`: build.ok false, not linked or run, clashing names in stderr_tail.
+- **Fixture re-gate** (`tests/gate/run_fixtures.py`, 3 repeats): 22/22 expected; all 3 good fixtures still pass; both
+  new fixtures fail via Check 0; every other bad fixture fails for the same reason as before. Tests:
+  tests/gate/test_check0.py plus the fixture contract (tests/gate/expected.yaml).
+- `run_baselines.sh` used to compare the gate files with the prompt tag as well. It now checks only the prompt and
+  inventory files: the gate is versioned on its own (`gate_version` in every row, behaviour pinned by the fixture
+  tests). Without this, the approved gate v3 would have blocked the final eval.
