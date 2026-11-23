@@ -29,6 +29,7 @@
 | gate v3 check 0 + sealing | PASS | teacher_ref sealed w/ sha256 verify; final-eval 'defines target/library symbol' category; check 0 (no lib symbol defined) |
 | final-eval tidy-up | PASS | final_eval gate-version check; SEALED auto-commit; batch-resume test 10/10 under load (+ check-0 race fixed); methods DRAFT.md |
 | final eval as one command | PASS | scripts/final_eval.sh (held-out refuses w/o FORGE_FINAL_EVAL=1, OPEN tuned GGUF, SEALED record); dev rehearsal 09:00–09:38 rc 0; dataset report + OPEN thresholds; 405B-day backup |
+| dataset thresholds + fallback | PASS | 100 rows / 30 fns DECIDED before any 405B data; 405b_day.sh runs one extra pass (4 @ T=0.8 for 0-pass train fns) if under, then stops and reports |
 
 ## Run reports
 
@@ -206,3 +207,17 @@ Skipped/stubbed: nothing. Real tuned GGUF and real teacher_ref don't exist yet (
 Warnings: the real campaign is ~7.5 min per passing harness with 2 workers (CAMPAIGN_JOBS=4 halves it). The rehearsal ledger reuses forge.sealed's "Sealed held-out outputs" header although its rows are dev (cosmetic). No instructions found in generated content.
 PR: https://github.com/stredevirad/forge-mini/pull/21
 Next suggested: the 405B day once G1 is answered (not started).
+
+### 2026-11-23 — dataset thresholds decided + one extra 405B teacher pass
+FORGE-Mini · dataset thresholds + fallback · PASS
+Done:
+- config/dataset.yaml DECIDED: min_train_rows 100, min_functions_covered 30 (pinned by a test). D-2026-11-23-5 records it, decided before any 405B data existed (data/405b has only two preflight-fail logs; 0 rows with endpoint 405b).
+- scripts/dataset_fallback.sh, called by 405b_day.sh after the teacher gate: build + check. Under either threshold with access time left → ONE extra pass (teacher samples 4–7 at T=0.8 for train fns with 0 passes) → gate → rebuild. Still under → exit 4 "STOP … report", after the summary and backup.
+- Guards: thresholds only from the committed config/dataset.yaml, gate only config/gate.yaml; refuses if either (or min_gain.json) differs from HEAD; a rerun can't start a second pass.
+- Stand-in test: 2 train fns × 4, both 0 passes → 8 new samples (idx 4–7), all gated, 0 train rows → exit 4; a rerun adds nothing (103 s).
+- make test 211/211 (secret 16, sandbox 14, pytest 181).
+Assumed: "access time remains" = access_ends (if set) ≥ 10 min away AND GET /models → 200; access_ends is OPEN now, so health check only. Pass targets = train fns the run covered with 0 gate passes.
+Needs Kirito: access_ends in config/teacher.405b.yaml with the rest of G1.
+PR: https://github.com/stredevirad/forge-mini/pull/22
+Next suggested: the 405B day once G1 is answered (not started).
+
