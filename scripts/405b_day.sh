@@ -9,6 +9,10 @@
 #            2 dev functions for the `teacher_ref` code path (NO held-out records are sent in a dry run);
 #            outputs go to runs/405b_dryrun/ instead of data/405b/.
 # Resumable: rerunning skips sample_ids already in the output files (client and gate).
+# After gating: scripts/dataset_fallback.sh builds the dataset (data/dataset; dry run: $OUT/dataset) and checks
+# config/dataset.yaml (Kirito 2026-11-23, D-2026-11-23-5). Under either threshold with access time left: ONE extra
+# pass (4 more samples at T=0.8 for train functions with 0 passing harnesses) -> gate -> rebuild; still under -> the
+# script stops and reports (exit 4) after the summary and backup. Never lowers thresholds or loosens the gate.
 # At the end: scripts/backup_405b.sh writes a tar.gz of $OUT + its SHA-256 to ~/forge-mini-backups/ (dry run:
 # runs/405b_dryrun_backups/; FORGE_BACKUP_DIR overrides) and prints a reminder to copy it off the laptop.
 set -euo pipefail
@@ -105,6 +109,10 @@ echo "== gate (jobs=$JOBS): $CONDS"
 for c in $CONDS; do
   "$PY" -m forge.gate batch --in "$OUT/gen_$c.jsonl" --out "$OUT/gate_$c.jsonl" --jobs "$JOBS"
 done
+echo "== dataset + thresholds (one extra pass if under; Kirito 2026-11-23)"
+DS_ARGS=(--config "$CONFIG" --out "$OUT" --dataset-out data/dataset)
+[[ $DRY == 1 ]] && DS_ARGS=(--config "$CONFIG" --out "$OUT" --dataset-out "$OUT/dataset" --dry-run)
+ds_rc=0; JOBS="$JOBS" bash scripts/dataset_fallback.sh "${DS_ARGS[@]}" || ds_rc=$?
 echo "== summary"
 for c in $CONDS; do
   "$PY" scripts/gen_summary.py "$OUT/gen_$c.jsonl" "$OUT/gate_$c.jsonl" "$c" | tee "$OUT/summary_$c.md"
@@ -112,4 +120,10 @@ done
 echo "== backup (Kirito 2026-11-23)"
 if [[ $DRY == 1 ]]; then BACKUP_DIR="${FORGE_BACKUP_DIR:-runs/405b_dryrun_backups}"; else BACKUP_DIR="${FORGE_BACKUP_DIR:-$HOME/forge-mini-backups}"; fi
 bash scripts/backup_405b.sh "$OUT" "$BACKUP_DIR"
+if [[ $ds_rc != 0 ]]; then
+  echo "== STOPPED $(date -Iseconds): dataset_fallback rc $ds_rc (4 = under config/dataset.yaml thresholds after the one"
+  echo "   extra pass, or no access time for it). Teacher data is gated and backed up. Report to Kirito; do not lower"
+  echo "   the thresholds or loosen the gate."
+  exit "$ds_rc"
+fi
 echo "== done $(date -Iseconds)"

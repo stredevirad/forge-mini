@@ -161,6 +161,30 @@ def check_thresholds(rep: dict, cfg: dict) -> tuple[list[str], str]:
     return fails, status
 
 
+def zero_pass_train_fns(gen: list[dict], gate: list[dict], functions: list[dict]) -> list[str]:
+    """TRAIN-split functions the teacher run covered (>= 1 teacher row) with no gate-passing harness: the targets of
+    the one extra pass on the 405B day (D-2026-11-23-5)."""
+    split = {f["fn_id"]: f["split"] for f in functions}
+    passed = {g["sample_id"] for g in gate if g.get("verdict") == "pass"}
+    tried, ok = set(), set()
+    for r in gen:
+        if r.get("condition") != "teacher" or split.get(r["fn_id"]) != "train":
+            continue
+        tried.add(r["fn_id"])
+        if r["sample_id"] in passed:
+            ok.add(r["fn_id"])
+    return sorted(tried - ok)
+
+
+def threshold_status(rep: dict, cfg: dict) -> dict:
+    """The numbers vs the thresholds, whatever the data source (the fallback decides on these numbers).
+    meets_thresholds is None while a threshold is OPEN."""
+    vals = {"min_train_rows": rep["train"], "min_functions_covered": rep["total"]["train_fns_covered"]}
+    is_open = any(str(cfg.get(k, "OPEN")).strip().upper() == "OPEN" for k in vals)
+    return {"values": vals, "thresholds": {k: cfg.get(k, "OPEN") for k in vals},
+            "meets_thresholds": None if is_open else all(v >= int(cfg[k]) for k, v in vals.items())}
+
+
 def validate(rows: list[dict]) -> None:
     import jsonschema
     schema = json.loads((ROOT / "schemas" / "train.schema.json").read_text())
@@ -175,13 +199,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--functions", default=str(ROOT / "data" / "functions.jsonl"))
     ap.add_argument("--out-dir", default=str(ROOT / "data" / "dataset"))
     ap.add_argument("--thresholds", default=str(ROOT / "config" / "dataset.yaml"))
+    ap.add_argument("--status-json", help="always write the threshold status + zero-pass train functions here "
+                                          "(scripts/dataset_fallback.sh reads it)")
     a = ap.parse_args(argv)
     gen, gate, functions = read_jsonl(a.gen), read_jsonl(a.gate), read_jsonl([a.functions])
     train, val, stats = build(gen, gate, functions)
     validate(train + val)
     rep = report(gen, gate, functions, train, val)
     print(format_report(rep))
-    refusals, status = check_thresholds(rep, yaml.safe_load(Path(a.thresholds).read_text()) or {})
+    cfg = yaml.safe_load(Path(a.thresholds).read_text()) or {}
+    refusals, status = check_thresholds(rep, cfg)
+    if a.status_json:
+        Path(a.status_json).write_text(json.dumps(
+            {**threshold_status(rep, cfg), "source": rep["source"], "train": rep["train"], "val": rep["val"],
+             "written": not refusals, "refusals": refusals,
+             "zero_pass_train_fns": zero_pass_train_fns(gen, gate, functions)}, indent=2) + "\n")
     if refusals:
         for r in refusals:
             print(f"forge.dataset: REFUSED: {r}", file=sys.stderr)

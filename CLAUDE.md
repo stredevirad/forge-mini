@@ -37,9 +37,10 @@ Never edit those files; a change needs a new prompt_version. Held-out runs only 
 - `make test` — the full suite: secret-scan + sandbox (`tests/sandbox/run_tests.sh`) + all pytest under `tests/`
   (gate, client, dataset, eval, inventory, train). Takes several minutes; must pass before any merge.
 - `make dataset` — builds `data/dataset/{train,val}.jsonl` from `DATASET_RUNS` (default: stand-in data) and prints
-  the dataset report; refuses real 405B data while `config/dataset.yaml` thresholds are OPEN or not met.
-- `scripts/405b_day.sh [--dry-run]` — the whole 405B day (preflight, teacher + sealed teacher_ref, gate, summary,
-  backup to `~/forge-mini-backups/`). Refuses while `config/teacher.405b.yaml` is OPEN.
+  the dataset report; refuses real 405B data below `config/dataset.yaml` (100 train rows / 30 train functions).
+- `scripts/405b_day.sh [--dry-run]` — the whole 405B day (preflight, teacher + sealed teacher_ref, gate, dataset +
+  thresholds with one extra pass if under (`scripts/dataset_fallback.sh`), summary, backup to `~/forge-mini-backups/`).
+  Refuses while `config/teacher.405b.yaml` is OPEN. Never lower the thresholds or loosen the gate to pass them.
 - `scripts/final_eval.sh [--dev] [--check]` — the final eval as one resumable command (held-out needs
   `FORGE_FINAL_EVAL=1`, a filled `config/student.tuned.yaml` and the SEALED record); `--dev` = rehearsal on the 13 dev
   functions into `runs/final_eval_rehearsal/`; `--check` = preflight only.
