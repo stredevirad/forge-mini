@@ -725,7 +725,7 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
   (10 train rows) would fail any sensible minimum and break the laptop plumbing (`make dataset` default,
   train-smoke, the notebook test). Any other endpoint counts as real (fail-safe). Mixing stand-in and real rows is
   always refused. So today `make dataset DATASET_RUNS=data/405b` refuses, and plain `make dataset` (stand-in) builds.
-- **Suggested values (not set; OPEN):**
+- **DECIDED 2026-11-23 by Kirito: 100 / 30, see D-2026-11-23-5.** The suggestion as first written:
   - `min_train_rows: 100`. With effective batch 16 (4 × grad_accum 4) and 3 epochs, 100 rows give about 19
     optimiser steps. Fewer than that, and "tuned ≈ untuned" would only show the adapter barely trained, not that the
     method failed. 100 is 23% of the 432-row maximum (108 train functions × 4 samples), so it needs roughly a 25%
@@ -744,3 +744,41 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
   completed run writes a new timestamped pair; nothing is overwritten or removed. A dry run backs up
   `runs/405b_dryrun` into `runs/405b_dryrun_backups/` instead. `FORGE_BACKUP_DIR` overrides the destination.
 - docs/SERVER_DAY.md: new step 6, and "After the day" starts with copying the backup off the laptop and checking it.
+
+## 2026-11-23 (later) Kirito: dataset thresholds decided, one extra teacher pass on the 405B day
+
+### D-2026-11-23-5 — min_train_rows 100, min_functions_covered 30 (DECIDED before any 405B data exists)
+- **Decided** by Kirito, 2026-11-23 09:45 IST: `config/dataset.yaml` `status: DECIDED`, `min_train_rows: 100`,
+  `min_functions_covered: 30` (the values suggested in D-2026-11-23-3). A test pins them
+  (`tests/dataset/test_dataset.py::test_thresholds_decided_and_pinned`).
+- **Evidence that no 405B data exists yet** (checked 2026-11-23 09:47 IST, before the change): `data/405b/` holds only
+  `405b_day.log`, whose two runs (2026-11-20, 2026-11-22) both stopped at "PREFLIGHT FAIL: config/teacher.405b.yaml still
+  OPEN"; 0 files under `data/` and `runs/` contain a row with endpoint `405b`; `~/forge-mini-backups/` doesn't exist;
+  `config/teacher.405b.yaml` is still OPEN (G1).
+- **Fallback (Kirito):** if the 405B run comes in under either threshold and access time remains, `405b_day.sh` runs
+  ONE extra pass: 4 more samples at T=0.8 for the train functions with 0 passing harnesses, then gates and rebuilds the
+  dataset. If it's still under, it stops and reports. The thresholds are never lowered and the gate never loosened to
+  get past them.
+- **Implementation:** `scripts/dataset_fallback.sh`, called by `405b_day.sh` right after the teacher gate.
+  - Builds the dataset (`forge.dataset --status-json`) into `data/dataset/` and compares the numbers with
+    config/dataset.yaml. The real 405B build is refused (nothing written) below the thresholds, as before.
+  - Under either one → targets = train functions the teacher run covered with no gate-passing harness
+    (`zero_pass_train_fns`). The pass is `forge.client --condition teacher --samples 8 --fn-id …`: teacher samples
+    0–7 with the teacher's T=0.8, so 0–3 are skipped as existing and exactly sample_idx 4–7 (seeds 5–8) are new. No
+    frozen file changes (config/models.yaml, forge/client.py untouched). Rerunning can't start a second pass.
+  - Then `forge.gate batch` (resumable) and a rebuild. Meets → exit 0. Still under → exit 4 with "STOP … Report to
+    Kirito". 405b_day.sh then still writes the summary and the backup, and exits 4 with a STOPPED line.
+  - **"Access time remains" (my reading):** `access_ends` in the teacher config, if it's a time, must be ≥ 10 min
+    away, AND the endpoint must answer `GET /models` with 200. While `access_ends` is unknown (OPEN), only the health
+    check decides. If the estimated pass time exceeds the time left, it warns and runs anyway: whatever completes is
+    gated and kept, and a rerun resumes it. No access → no pass → exit 4.
+  - **Guards:** thresholds only from `config/dataset.yaml`, no override; the gate only with `config/gate.yaml`
+    (no `--config`). The script refuses (exit 2) if config/dataset.yaml, config/gate.yaml or config/min_gain.json
+    differ from the committed version.
+  - `--dry-run` (405b_day.sh --dry-run) reports the thresholds into `runs/405b_dryrun/dataset` and never runs the pass.
+- **Tests:** tests/client/test_dataset_fallback.py runs without a model: dry run, access ended, endpoint unreachable,
+  and no overrides. tests/client/test_dataset_fallback_standin.py runs the real flow with the stand-in teacher on
+  2 train functions × 4 samples (far under 100/30): one extra pass with sample_idx 4–7 only for the 0-pass functions,
+  gated, dataset rebuilt, exit 4, a rerun adds nothing, and config/ is unchanged. It's skipped if the stand-in model
+  is missing or a model server is already running.
+

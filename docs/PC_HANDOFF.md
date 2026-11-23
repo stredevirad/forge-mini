@@ -21,7 +21,8 @@ make dataset DATASET_RUNS="data/405b" DATASET_OUT=data/dataset
 cat data/dataset/stats.json                  # kept_train / kept_val / duplicate / gate_fail counts
 ```
 It prints the dataset report (rows, functions covered and gate pass rate per library; train/val counts) and refuses
-to write anything while `min_train_rows` / `min_functions_covered` in `config/dataset.yaml` are OPEN, or below them.
+to write anything below `min_train_rows: 100` / `min_functions_covered: 30` (`config/dataset.yaml`, DECIDED).
+405b_day.sh already builds it (with one extra teacher pass if needed); this rebuilds it.
 Only `teacher`-condition passes from train/dev functions are kept; held-out functions and eval conditions are refused.
 
 ## 3. GPU training env (on the PC, NOT the laptop)

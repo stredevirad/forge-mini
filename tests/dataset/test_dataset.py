@@ -135,3 +135,38 @@ def test_repo_threshold_config_has_both_keys():
     import yaml
     cfg = yaml.safe_load((ROOT / "config" / "dataset.yaml").read_text())
     assert {"min_train_rows", "min_functions_covered"} <= set(cfg)
+
+
+# ---------------------------------------------------------------- thresholds DECIDED + fallback inputs (D-2026-11-23-5)
+def test_thresholds_decided_and_pinned():
+    """Kirito 2026-11-23, before any 405B data: 100 rows / 30 train functions. Never lowered to get past them."""
+    import yaml
+    cfg = yaml.safe_load((ROOT / "config" / "dataset.yaml").read_text())
+    assert cfg["status"] == "DECIDED" and cfg["min_train_rows"] == 100 and cfg["min_functions_covered"] == 30
+
+
+def test_zero_pass_train_fns_and_threshold_status():
+    fns = FNS + [fn("b:k1", "train"), fn("b:k2", "train")]
+    g = [gen("s1", "a:f1"), gen("s2", "a:f2"), gen("s3", "a:f2", code=CODE + "// x\n"), gen("s4", "a:f3"),
+         gen("s5", "b:k1", fns=fns), gen("s6", "h:g1", cond="teacher_ref")]
+    q = [gate("s1"), gate("s2", "fail"), gate("s3", "fail"), gate("s4", "fail"), gate("s5", "fail")]
+    # a:f1 passes; a:f2 and b:k1 are train with 0 passes; a:f3 is dev; b:k2 was never attempted; h:g1 held-out
+    assert dataset.zero_pass_train_fns(g, q, fns) == ["a:f2", "b:k1"]
+    train, val, _ = dataset.build(g, q, fns)
+    rep = dataset.report(g, q, fns, train, val)
+    st = dataset.threshold_status(rep, {"min_train_rows": 100, "min_functions_covered": 30})
+    assert st["values"] == {"min_train_rows": 1, "min_functions_covered": 1} and st["meets_thresholds"] is False
+    assert dataset.threshold_status(rep, {"min_train_rows": 1, "min_functions_covered": 1})["meets_thresholds"] is True
+    assert dataset.threshold_status(rep, {"min_train_rows": "OPEN", "min_functions_covered": 1})["meets_thresholds"] is None
+
+
+def test_status_json_written_even_when_refused(tmp_path):
+    g = [dict(gen("s1", "a:f1"), endpoint="405b"), dict(gen("s2", "a:f2"), endpoint="405b")]
+    for name, rows in (("gen.jsonl", g), ("gate.jsonl", [gate("s1"), gate("s2", "fail")]), ("fns.jsonl", FNS)):
+        (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    rc = dataset.main(["--gen", str(tmp_path / "gen.jsonl"), "--gate", str(tmp_path / "gate.jsonl"), "--functions",
+                       str(tmp_path / "fns.jsonl"), "--out-dir", str(tmp_path / "out"),
+                       "--status-json", str(tmp_path / "st.json")])          # real config/dataset.yaml: 100 / 30
+    st = json.loads((tmp_path / "st.json").read_text())
+    assert rc == 2 and not (tmp_path / "out").exists()
+    assert st["meets_thresholds"] is False and st["written"] is False and st["zero_pass_train_fns"] == ["a:f2"]

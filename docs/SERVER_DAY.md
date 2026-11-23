@@ -10,8 +10,9 @@ One prepared script does the whole run: `scripts/405b_day.sh`. It's resumable, s
 - [ ] Laptop plugged in, sleep disabled (A2). No local model server running: `scripts/serve_local.sh stop`.
 - [ ] `make test` green on `main`; `data/functions.jsonl` present (`make inventory`).
 - [ ] Rehearsal already done: `scripts/405b_day.sh --dry-run` (uses the local stand-in; passed in M5).
-- [ ] Dataset thresholds decided: `min_train_rows` and `min_functions_covered` in `config/dataset.yaml` (OPEN;
-      suggestions in DECISIONS D-2026-11-23-3). `make dataset` refuses the 405B data while they're OPEN.
+- [x] Dataset thresholds decided (Kirito 2026-11-23): `min_train_rows: 100`, `min_functions_covered: 30` in
+      `config/dataset.yaml` (DECISIONS D-2026-11-23-5). Fill `access_ends` in `config/teacher.405b.yaml` from the
+      operator's answer (A1 Q7): the extra pass below uses it.
 
 ## On the day
 ```
@@ -36,7 +37,12 @@ What it does:
    `main`. The final eval refuses to gate the file unless the hash still matches.
 4. **Gate** the teacher file (resumable) → `gate_teacher.jsonl`.
 5. **Summary** per library → `summary_teacher.md`.
-6. **Backup** (`scripts/backup_405b.sh`): a tar.gz of `data/405b/` (sealed file included) plus its SHA-256 in
+6. **Dataset + thresholds** (`scripts/dataset_fallback.sh`): builds `data/dataset/` and checks 100 train rows / 30
+   train functions. If the data is under either one and access time remains (`access_ends` ≥ 10 min away, endpoint
+   healthy), ONE extra pass: 4 more samples at T=0.8 for every train function with 0 passing harnesses, then gate and
+   rebuild. Still under → the script **stops and reports** (exit 4, after the summary and the backup). The thresholds
+   are never lowered and the gate never loosened to get past them.
+7. **Backup** (`scripts/backup_405b.sh`): a tar.gz of `data/405b/` (sealed file included) plus its SHA-256 in
    `~/forge-mini-backups/forge-mini-405b-<timestamp>.tar.gz{,.sha256}`, then a reminder to copy both off the laptop.
    Every completed run writes a new timestamped pair; the latest one is the complete one.
 
@@ -51,8 +57,8 @@ If it stops (network, rate limit, laptop): rerun the same command. Generated and
   another machine or cloud storage, then check the copy there: `sha256sum -c forge-mini-405b-<timestamp>.tar.gz.sha256`.
   `data/405b/` is gitignored, so until then the teacher data exists only on this laptop. (Restore:
   `tar -xzf <archive> -C ~/forge-mini/data`.)
-- `make dataset DATASET_RUNS="data/405b"` → prints the dataset report (rows, functions covered and gate pass rate per
-  library, train/val counts) → `data/dataset/{train,val}.jsonl` + `stats.json` + `report.json`. It refuses (writes
-  nothing) while `config/dataset.yaml` is OPEN or if the data falls below its thresholds. Run it while the 405B is
-  still available, so a shortfall can still be fixed with more teacher samples.
+- The dataset is already built by step 6 (`data/dataset/{train,val}.jsonl` + `stats.json` + `report.json`; the report
+  is in the log). If the day ended with "STOPPED … under config/dataset.yaml thresholds", there is no dataset:
+  report to Kirito and don't train. To rebuild by hand: `make dataset DATASET_RUNS="data/405b"` (refuses below
+  100 rows / 30 functions).
 - Then follow `docs/PC_HANDOFF.md` for training on the GPU PC.

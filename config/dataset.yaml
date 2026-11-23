@@ -1,9 +1,12 @@
-# Dataset acceptance thresholds for the REAL training data (405B teacher rows). Kirito 2026-11-23: OPEN until Kirito
-# decides them, before the 405B day. Suggested values and reasoning: docs/DECISIONS.md D-2026-11-23-3.
-# `make dataset` (forge.dataset) prints the dataset report on every build. Building from 405B teacher rows is REFUSED
-# while either value is OPEN, and refused below them once decided (nothing is written; data/dataset/ keeps the
-# previous build). Stand-in (plumbing) builds, where every row comes from the local stand-in endpoint, are labelled
-# PLUMBING and not held to these thresholds. A mix of stand-in and 405B rows is always refused.
-status: OPEN
-min_train_rows: OPEN          # rows in train.jsonl after gate + dedup (suggested 100)
-min_functions_covered: OPEN   # distinct TRAIN-split functions with >= 1 row in train.jsonl, of 108 (suggested 30)
+# Dataset acceptance thresholds for the REAL training data (405B teacher rows).
+# DECIDED by Kirito 2026-11-23, before any 405B data existed (DECISIONS D-2026-11-23-5). Never lowered to get past them.
+# `make dataset` (forge.dataset) prints the dataset report on every build. Building from 405B teacher rows is refused
+# below these values (nothing is written; data/dataset/ keeps the previous build). Stand-in (plumbing) builds, where
+# every row comes from the local stand-in endpoint, are labelled PLUMBING and not held to them. A mix of stand-in and
+# 405B rows is always refused.
+# On the 405B day, scripts/405b_day.sh -> scripts/dataset_fallback.sh checks them; if the data is under either one and
+# access time remains, it runs ONE extra pass (4 more samples at T=0.8 for train functions with 0 passing harnesses),
+# gates, rebuilds, and stops and reports if it's still under. tests/dataset pins these values.
+status: DECIDED
+min_train_rows: 100           # rows in train.jsonl after gate + dedup
+min_functions_covered: 30     # distinct TRAIN-split functions with >= 1 row in train.jsonl, of 108
