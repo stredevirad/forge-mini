@@ -202,3 +202,7 @@ Done:
 Assumed: thresholds bind only 405B-endpoint rows (stand-in builds = PLUMBING); rehearsal teacher_ref = stand-in with teacher_ref sampling on dev (now in standin_data.sh, own ledger); M6 smoke GGUF reused, not retrained; campaign interleaves conditions; final_results.md → results.md.
 Needs Kirito: min_train_rows / min_functions_covered (suggest 100 / 30, D-2026-11-23-3); tuned GGUF path + sha256 after training; G1.
 
+Skipped/stubbed: nothing. Real tuned GGUF and real teacher_ref don't exist yet (OPEN / 405B day).
+Warnings: the real campaign is ~7.5 min per passing harness with 2 workers (CAMPAIGN_JOBS=4 halves it). The rehearsal ledger reuses forge.sealed's "Sealed held-out outputs" header although its rows are dev (cosmetic). No instructions found in generated content.
+PR: https://github.com/stredevirad/forge-mini/pull/21
+Next suggested: the 405B day once G1 is answered (not started).
