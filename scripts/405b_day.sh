@@ -9,6 +9,8 @@
 #            2 dev functions for the `teacher_ref` code path (NO held-out records are sent in a dry run);
 #            outputs go to runs/405b_dryrun/ instead of data/405b/.
 # Resumable: rerunning skips sample_ids already in the output files (client and gate).
+# At the end: scripts/backup_405b.sh writes a tar.gz of $OUT + its SHA-256 to ~/forge-mini-backups/ (dry run:
+# runs/405b_dryrun_backups/; FORGE_BACKUP_DIR overrides) and prints a reminder to copy it off the laptop.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -107,4 +109,7 @@ echo "== summary"
 for c in $CONDS; do
   "$PY" scripts/gen_summary.py "$OUT/gen_$c.jsonl" "$OUT/gate_$c.jsonl" "$c" | tee "$OUT/summary_$c.md"
 done
+echo "== backup (Kirito 2026-11-23)"
+if [[ $DRY == 1 ]]; then BACKUP_DIR="${FORGE_BACKUP_DIR:-runs/405b_dryrun_backups}"; else BACKUP_DIR="${FORGE_BACKUP_DIR:-$HOME/forge-mini-backups}"; fi
+bash scripts/backup_405b.sh "$OUT" "$BACKUP_DIR"
 echo "== done $(date -Iseconds)"

@@ -1,0 +1,19 @@
+# REHEARSAL ONLY (scripts/final_eval.sh --dev, dev split): stands in for config/student.tuned.yaml.
+# The "tuned" model is the 0.5B CPU-smoke adapter GGUF from `make train-smoke` + `make export-smoke` (plumbing only;
+# trained on stand-in data, means nothing). `rehearsal_only: true` makes run_baselines.sh and final_eval.sh refuse it
+# on held-out, and lets its student differ from the G3 model.
+rehearsal_only: true
+adapter: openai
+base_url: http://127.0.0.1:8080/v1
+student: Qwen/Qwen2.5-Coder-0.5B-Instruct
+model_id: qwen2.5-coder-0.5b-smoke-lora-q4_k_m
+base_revision: ea3f2471cf1b1f0db85067f1ef93848e38e88c25
+model_file: runs/export/qwen2.5-coder-0.5b-smoke-lora-q4_k_m.gguf
+model_sha256: 6ae17597ec1b602b554466cd51e950f55f4309542d1fa2a3f9fcb6fb131595b6   # export of 2026-11-20 (M6)
+llamacpp_commit: 4783b1145c7073bb809f4c282ff4853cbfe42954
+endpoint: local-llamacpp
+timeout_s: 900
+max_retries: 4
+backoff_base_s: 2
+concurrency: 2
+rpm: 0

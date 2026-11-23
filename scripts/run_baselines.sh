@@ -11,6 +11,9 @@
 #   -> gate EVERY harness (4 workers: no model server running, Rule 16) -> completeness check
 #   -> metrics.json, results.md (table), review.md (hand-review sheet), summary.md.
 # Env overrides: CONFIG (student config), SPLIT, OUT (output dir), JOBS (gate workers), CONDITIONS, FORGE_CTX (server ctx).
+# The final eval calls this script for untuned + fewshot (config/student.local.yaml) and for tuned
+# (config/student.tuned.yaml); see scripts/final_eval.sh. A config whose model_file/model_sha256 is OPEN is refused;
+# a `rehearsal_only: true` config (e.g. config/student.tuned.rehearsal.yaml) is refused on held-out.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -29,7 +32,8 @@ OUT="${OUT:-$DEF_OUT}"
 JOBS="${JOBS:-4}"
 CONDITIONS="${CONDITIONS:-untuned fewshot}"
 export FORGE_CTX="${FORGE_CTX:-16384}"   # 8192 per slot: harness_v2 few-shot prompts reach ~4.0k tokens + 1200 out
-LABEL="laptop CPU, split $SPLIT, prompt $TAG (+ few-shot set of the same version), gate v$("$PY" -c 'from forge.gate import GATE_VERSION; print(GATE_VERSION)'), Qwen2.5-Coder-1.5B-Instruct Q4_K_M via llama.cpp"
+MODEL_ID="$("$PY" -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["model_id"])' "$CONFIG")"
+LABEL="laptop CPU, split $SPLIT, prompt $TAG (+ few-shot set of the same version), gate v$("$PY" -c 'from forge.gate import GATE_VERSION; print(GATE_VERSION)'), $MODEL_ID via llama.cpp"
 mkdir -p "$OUT" runs/logs
 ts() { date '+%F %T'; }
 
@@ -44,12 +48,19 @@ for f in "${FROZEN[@]}"; do [[ -e "$f" ]] || continue; git diff --quiet "$TAG" -
 mkdir -p "$OUT"; mv "$OUT.inventory.log" "$OUT/inventory.log"
 sha256sum data/functions.jsonl config/min_gain.json > "$OUT/inputs.sha256"
 "$PY" -m forge.fewshot check
-MODEL="$("$PY" - "$CONFIG" <<'PY'
+MODEL="$("$PY" - "$CONFIG" "$SPLIT" <<'PY'
 import hashlib, json, sys, yaml
 cfg = yaml.safe_load(open(sys.argv[1]))
 m = yaml.safe_load(open("config/models.yaml"))
 assert m["student"]["status"] == "DECIDED", "G3 not decided"
-assert cfg["student"] == m["student"]["model"], f"config student {cfg['student']} != G3 {m['student']['model']}"
+open_keys = [k for k in ("model_file", "model_sha256") if str(cfg.get(k, "OPEN")).strip().upper() == "OPEN"]
+if open_keys:
+    sys.exit(f"preflight: {sys.argv[1]}: {', '.join(open_keys)} still OPEN")
+if cfg.get("rehearsal_only"):     # final-eval rehearsal stand-in (e.g. the 0.5B smoke adapter as `tuned`)
+    if sys.argv[2] == "heldout":
+        sys.exit(f"preflight: {sys.argv[1]} is rehearsal_only; refused on held-out")
+else:
+    assert cfg["student"] == m["student"]["model"], f"config student {cfg['student']} != G3 {m['student']['model']}"
 h = hashlib.sha256()
 with open(cfg["model_file"], "rb") as f:
     for chunk in iter(lambda: f.read(1 << 20), b""):

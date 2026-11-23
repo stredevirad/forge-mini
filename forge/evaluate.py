@@ -162,6 +162,9 @@ def campaign(gen: list[dict], gate: list[dict], out: Path, runs: int, seconds: i
                 pass
     tasks = [(g, r) for g in gen if q.get(g["sample_id"], {}).get("verdict") == "pass" for r in range(runs)
              if (g["sample_id"], r) not in done]
+    # Interleave conditions (D-2026-11-23-1): all first runs before any second run, and within a run the order is by
+    # sample_id (a hash), not by condition, so no condition gets a systematically cooler/quieter machine.
+    tasks.sort(key=lambda t: (t[1], t[0]["sample_id"]))
     lock = threading.Lock()
 
     def one(t):

@@ -27,8 +27,23 @@ this file is only a summary. If they disagree, MASTER.md wins.
 - Jobs > ~10 min: `systemd-run --user --unit=forge-<name> --working-directory=$HOME/forge-mini -- <cmd>`,
   log to `runs/logs/<name>.log`, poll every few minutes. Jobs > ~1 h: start, report unit + ETA, end the turn.
 
+## Frozen prompt
+The eval/teacher prompt is **frozen at git tag `harness_v2`** (prompts/, forge/prompts.py, forge/fewshot.py,
+forge/headers.py, forge/inventory.py, config/models.yaml, config/inventory.yaml; 405b_day.sh also pins forge/client.py).
+Never edit those files; a change needs a new prompt_version. Held-out runs only once, at the final eval.
+
 ## Commands
 - `make check-env` — environment report.
-- `make test` — run all existing tests (currently: secret-scan test).
+- `make test` — the full suite: secret-scan + sandbox (`tests/sandbox/run_tests.sh`) + all pytest under `tests/`
+  (gate, client, dataset, eval, inventory, train). Takes several minutes; must pass before any merge.
+- `make dataset` — builds `data/dataset/{train,val}.jsonl` from `DATASET_RUNS` (default: stand-in data) and prints
+  the dataset report; refuses real 405B data while `config/dataset.yaml` thresholds are OPEN or not met.
+- `scripts/405b_day.sh [--dry-run]` — the whole 405B day (preflight, teacher + sealed teacher_ref, gate, summary,
+  backup to `~/forge-mini-backups/`). Refuses while `config/teacher.405b.yaml` is OPEN.
+- `scripts/final_eval.sh [--dev] [--check]` — the final eval as one resumable command (held-out needs
+  `FORGE_FINAL_EVAL=1`, a filled `config/student.tuned.yaml` and the SEALED record); `--dev` = rehearsal on the 13 dev
+  functions into `runs/final_eval_rehearsal/`; `--check` = preflight only.
+- `scripts/run_baselines.sh` — untuned/fewshot (or any one student config) generation + gating + report for one
+  split (`SPLIT=dev`; held-out only via final_eval.sh / `FORGE_FINAL_EVAL=1`).
 - `tools/secret_scan.sh <files...>` — the pre-commit secret scanner (installed as `.git/hooks/pre-commit`).
 - Python: Debian python3 (3.11), venv at `.venv/`, pinned CPU-only deps in `requirements*.txt` (from M1+).

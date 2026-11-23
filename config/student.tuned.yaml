@@ -1,0 +1,20 @@
+# Final eval (scripts/final_eval.sh): the TUNED student, served locally by llama.cpp like config/student.local.yaml.
+# Same base model, snapshot, export pipeline (train/export_gguf.sh: peft merge -> convert_hf_to_gguf.py f16 ->
+# llama-quantize Q4_K_M, pinned llama.cpp) and server settings as the untuned student, so untuned/fewshot vs tuned
+# differ only by the adapter. OPEN until the adapter is trained (PC_HANDOFF §4 or M6b) and exported (§5):
+# fill model_file + model_sha256 (`sha256sum <gguf>`). scripts/final_eval.sh refuses while either is OPEN.
+adapter: openai
+base_url: http://127.0.0.1:8080/v1
+student: Qwen/Qwen2.5-Coder-1.5B-Instruct
+model_id: qwen2.5-coder-1.5b-instruct-forge-v1-q4_k_m   # recorded in every gen row and sample_id
+base_revision: 2e1fd397ee46e1388853d2af2c993145b0f1098a   # HF snapshot the adapter is trained on (train/qlora_config.yaml)
+model_file: OPEN        # e.g. models/student/qwen2.5-coder-1.5b-forge-v1-q4_k_m.gguf (PC_HANDOFF M6b step 5)
+model_sha256: OPEN      # sha256sum of model_file
+llamacpp_commit: 4783b1145c7073bb809f4c282ff4853cbfe42954
+server: "llama-server --jinja -c 16384 -np 2 -t 8 (scripts/serve_local.sh, FORGE_CTX from run_baselines.sh)"
+endpoint: local-llamacpp
+timeout_s: 900
+max_retries: 4
+backoff_base_s: 2
+concurrency: 2          # matches llama-server -np 2
+rpm: 0

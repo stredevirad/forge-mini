@@ -28,6 +28,7 @@
 | prompt freeze + 405B preflight | PASS | harness_v2 frozen (tag); no v2.1 (no presentation bug); held-out only at final eval; stand-in data v2; dry run OK |
 | gate v3 check 0 + sealing | PASS | teacher_ref sealed w/ sha256 verify; final-eval 'defines target/library symbol' category; check 0 (no lib symbol defined) |
 | final-eval tidy-up | PASS | final_eval gate-version check; SEALED auto-commit; batch-resume test 10/10 under load (+ check-0 race fixed); methods DRAFT.md |
+| final eval as one command | PASS | scripts/final_eval.sh (held-out refuses w/o FORGE_FINAL_EVAL=1, OPEN tuned GGUF, SEALED record); dev rehearsal 09:00–09:38 rc 0; dataset report + OPEN thresholds; 405B-day backup |
 
 ## Run reports
 
@@ -188,3 +189,16 @@ FORGE-Mini · final-eval tidy-up · PASS
 - test_batch_resume.sh kills at 5 rows (poll, 180 s timeout). Under make-test load: first 9/10, which exposed a real race in check 0's library_exports (fixed, regression test); then 10/10 twice. A load-only flake in the sandbox fork-bomb leftover check was fixed by waiting up to 15 s for teardown; background make tests 4/4.
 - docs/writeup/DRAFT.md: methods only, facts from the repo, TODOs for unknowns, placeholder result tables.
 - Waiting for the 405B operator details (G1).
+
+### 2026-11-23 — final eval as one rehearsed command, dataset report, 405B-day backup
+FORGE-Mini · final eval command · PASS
+Done:
+- `scripts/final_eval.sh`: preflight (lists every refusal) → untuned+fewshot → tuned → teacher_ref (verify seal, gate) → campaign → forge.final_eval → data/final_eval/results.md. Resumable; `--check` = preflight only.
+- Rehearsal `final_eval.sh --dev` (unit forge-final-eval-rehearsal, 09:00–09:38, rc 0): 4 × 78 dev harnesses, all gate v3, seal verified first, campaign 35 × 10 s on one machine, runs/final_eval_rehearsal/results.md. Rerun: 13 s, everything skipped, outputs identical.
+- Held-out: no FORGE_FINAL_EVAL → rc 2; with it → rc 2 (tuned OPEN + no SEALED record + file missing); filled tuned + unsealed file → rc 2 (seal only). Nothing created.
+- `make dataset` prints the report (stand-in: train 10 / val 7, 10/108 fns, 10.6% pass); 405B rows refused while config/dataset.yaml is OPEN.
+- 405b_day.sh → backup_405b.sh: tar.gz + sha256 in ~/forge-mini-backups + reminder (dry run rc 0).
+- `make test` 202/202 (secret 16, sandbox 14, pytest 172). CLAUDE.md commands fixed; PC_HANDOFF §6 and SERVER_DAY updated.
+Assumed: thresholds bind only 405B-endpoint rows (stand-in builds = PLUMBING); rehearsal teacher_ref = stand-in with teacher_ref sampling on dev (now in standin_data.sh, own ledger); M6 smoke GGUF reused, not retrained; campaign interleaves conditions; final_results.md → results.md.
+Needs Kirito: min_train_rows / min_functions_covered (suggest 100 / 30, D-2026-11-23-3); tuned GGUF path + sha256 after training; G1.
+

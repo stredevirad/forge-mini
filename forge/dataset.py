@@ -5,6 +5,12 @@ other conditions, deduplicates by whitespace-normalised SHA-256 of the harness, 
 function's split in functions.jsonl (train -> train.jsonl, dev -> val.jsonl). The prompt is rebuilt
 from the function record with the same prompt version the sample was generated with.
 
+After building it prints the dataset report (Kirito 2026-11-23): rows per library, distinct functions covered, gate pass
+rate per library, train/val counts. Thresholds (config/dataset.yaml, D-2026-11-23-3): a build from real (405B) teacher
+rows is refused while min_train_rows / min_functions_covered are OPEN, or below them; nothing is written then.
+Stand-in builds (every row from the local stand-in endpoint) are labelled PLUMBING and not held to the thresholds;
+mixing stand-in and real rows is refused.
+
   python -m forge.dataset --gen A.jsonl [--gen B.jsonl] --gate A.gate.jsonl [--gate ...] --out-dir data/dataset
 """
 from __future__ import annotations
@@ -14,12 +20,15 @@ import hashlib
 import json
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
+
+import yaml
 
 from forge.prompts import PROMPT_VERSION, build_messages, prompt_sha256
 
 ROOT = Path(__file__).resolve().parent.parent
+STANDIN_ENDPOINT = "local-llamacpp"      # the local stand-in teacher (config/teacher.local.yaml)
 
 
 def norm_sha(code: str) -> str:
@@ -75,6 +84,83 @@ def build(gen: list[dict], gate: list[dict], functions: list[dict]) -> tuple[lis
     return train, val, dict(stats)
 
 
+def report(gen: list[dict], gate: list[dict], functions: list[dict], train: list[dict], val: list[dict]) -> dict:
+    """Per library: teacher rows of train/dev functions, how many were gated and passed (gate pass rate, before
+    dedup), rows kept in train/val, and distinct functions covered vs available."""
+    fns = {f["fn_id"]: f for f in functions}
+    verdict = {g["sample_id"]: g["verdict"] for g in gate}
+    libs: dict[str, dict] = defaultdict(lambda: {"teacher_rows": 0, "gated": 0, "passed": 0, "train_rows": 0, "val_rows": 0,
+                                                 "train_fns": set(), "val_fns": set(), "train_fns_available": 0,
+                                                 "dev_fns_available": 0})
+    for f in functions:
+        if f["split"] in ("train", "dev"):
+            libs[f["lib"]]["train_fns_available" if f["split"] == "train" else "dev_fns_available"] += 1
+    seen: set[str] = set()
+    endpoints: set[str] = set()
+    for r in gen:
+        f = fns.get(r["fn_id"])
+        if r["sample_id"] in seen or f is None or f["split"] == "heldout" or r["condition"] != "teacher":
+            continue
+        seen.add(r["sample_id"])
+        endpoints.add(str(r.get("endpoint")))
+        L = libs[f["lib"]]
+        L["teacher_rows"] += 1
+        if r["sample_id"] in verdict:
+            L["gated"] += 1
+            L["passed"] += verdict[r["sample_id"]] == "pass"
+    for rows, key in ((train, "train"), (val, "val")):
+        for e in rows:
+            libs[e["lib"]][f"{key}_rows"] += 1
+            libs[e["lib"]][f"{key}_fns"].add(e["fn_id"])
+    out = {}
+    for lib, L in sorted(libs.items()):
+        out[lib] = {**{k: v for k, v in L.items() if not isinstance(v, set)},
+                    "train_fns_covered": len(L["train_fns"]), "val_fns_covered": len(L["val_fns"]),
+                    "pass_rate": L["passed"] / L["gated"] if L["gated"] else None}
+    tot = {k: sum(v[k] for v in out.values()) for k in ("teacher_rows", "gated", "passed", "train_rows", "val_rows",
+                                                        "train_fns_covered", "val_fns_covered",
+                                                        "train_fns_available", "dev_fns_available")}
+    tot["pass_rate"] = tot["passed"] / tot["gated"] if tot["gated"] else None
+    real = endpoints - {STANDIN_ENDPOINT}
+    source = "mixed" if real and STANDIN_ENDPOINT in endpoints else ("real" if real else "plumbing")
+    return {"source": source, "endpoints": sorted(endpoints), "libraries": out, "total": tot,
+            "train": len(train), "val": len(val)}
+
+
+def format_report(rep: dict) -> str:
+    t = rep["total"]
+    pct = lambda r: "—" if r is None else f"{r:.1%}"                      # noqa: E731
+    head = {"plumbing": "PLUMBING (stand-in teacher; numbers mean nothing)", "real": "teacher data",
+            "mixed": "MIXED stand-in + real rows (refused)"}[rep["source"]]
+    lines = [f"Dataset report: {head}; endpoints {', '.join(rep['endpoints']) or '—'}", "",
+             "| library | teacher rows | gated | passed | pass rate | train rows | val rows | train fns covered | val fns covered |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for lib, L in list(rep["libraries"].items()) + [("**total**", t)]:
+        lines.append(f"| {lib} | {L['teacher_rows']} | {L['gated']} | {L['passed']} | {pct(L['pass_rate'])} | "
+                     f"{L['train_rows']} | {L['val_rows']} | {L['train_fns_covered']} / {L['train_fns_available']} | "
+                     f"{L['val_fns_covered']} / {L['dev_fns_available']} |")
+    lines += ["", f"train.jsonl {rep['train']} rows, val.jsonl {rep['val']} rows; distinct functions covered: "
+                   f"train {t['train_fns_covered']} / {t['train_fns_available']}, val {t['val_fns_covered']} / "
+                   f"{t['dev_fns_available']}. Pass rate = gate passes / gated teacher rows (before dedup)."]
+    return "\n".join(lines)
+
+
+def check_thresholds(rep: dict, cfg: dict) -> tuple[list[str], str]:
+    """(refusal reasons, status line). Real data: refused while OPEN or below a threshold. Plumbing: reported only."""
+    if rep["source"] == "mixed":
+        return [f"stand-in and real teacher rows mixed (endpoints {rep['endpoints']}); build them separately"], ""
+    want = {"min_train_rows": rep["train"], "min_functions_covered": rep["total"]["train_fns_covered"]}
+    is_open = [k for k in want if str(cfg.get(k, "OPEN")).strip().upper() == "OPEN"]
+    if rep["source"] == "plumbing":
+        return [], "thresholds: not applied (PLUMBING build from the stand-in teacher)"
+    if is_open:
+        return [f"config/dataset.yaml: {', '.join(is_open)} still OPEN (Kirito decides before the 405B day; "
+                f"suggestions in DECISIONS D-2026-11-23-3)"], ""
+    fails = [f"{k}: {v} < {cfg[k]}" for k, v in want.items() if v < int(cfg[k])]
+    status = "thresholds: " + ", ".join(f"{k} {v} >= {cfg[k]}" for k, v in want.items())
+    return fails, status
+
+
 def validate(rows: list[dict]) -> None:
     import jsonschema
     schema = json.loads((ROOT / "schemas" / "train.schema.json").read_text())
@@ -88,14 +174,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gate", action="append", required=True)
     ap.add_argument("--functions", default=str(ROOT / "data" / "functions.jsonl"))
     ap.add_argument("--out-dir", default=str(ROOT / "data" / "dataset"))
+    ap.add_argument("--thresholds", default=str(ROOT / "config" / "dataset.yaml"))
     a = ap.parse_args(argv)
-    train, val, stats = build(read_jsonl(a.gen), read_jsonl(a.gate), read_jsonl([a.functions]))
+    gen, gate, functions = read_jsonl(a.gen), read_jsonl(a.gate), read_jsonl([a.functions])
+    train, val, stats = build(gen, gate, functions)
     validate(train + val)
+    rep = report(gen, gate, functions, train, val)
+    print(format_report(rep))
+    refusals, status = check_thresholds(rep, yaml.safe_load(Path(a.thresholds).read_text()) or {})
+    if refusals:
+        for r in refusals:
+            print(f"forge.dataset: REFUSED: {r}", file=sys.stderr)
+        print(f"forge.dataset: nothing written; {a.out_dir} still holds the previous build", file=sys.stderr)
+        return 2
+    print(status)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, rows in (("train.jsonl", train), ("val.jsonl", val)):
         (out / name).write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows))
-    (out / "stats.json").write_text(json.dumps(stats, indent=2) + "\n")
+    (out / "stats.json").write_text(json.dumps({**stats, "source": rep["source"]}, indent=2) + "\n")
+    (out / "report.json").write_text(json.dumps(rep, indent=2) + "\n")
     print(json.dumps({"train": len(train), "val": len(val), **stats}))
     return 0
 
