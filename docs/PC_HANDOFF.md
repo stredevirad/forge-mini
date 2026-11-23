@@ -20,6 +20,8 @@ bash setup/python_env.sh                     # .venv (inventory/gate/dataset dep
 make dataset DATASET_RUNS="data/405b" DATASET_OUT=data/dataset
 cat data/dataset/stats.json                  # kept_train / kept_val / duplicate / gate_fail counts
 ```
+It prints the dataset report (rows, functions covered and gate pass rate per library; train/val counts) and refuses
+to write anything while `min_train_rows` / `min_functions_covered` in `config/dataset.yaml` are OPEN, or below them.
 Only `teacher`-condition passes from train/dev functions are kept; held-out functions and eval conditions are refused.
 
 ## 3. GPU training env (on the PC, NOT the laptop)
@@ -52,22 +54,43 @@ bash scripts/serve_local.sh start models/<student>-v1-q4_k_m.gguf
 `export_gguf.sh` = peft merge → `convert_hf_to_gguf.py` (f16) → `llama-quantize Q4_K_M` (tested on the laptop with the
 untuned 0.5B model and the CPU-smoke adapter; both load in llama-server).
 
-## 6. Final eval (M7 tooling) — the ONLY held-out run (Kirito 2026-11-22, DECISIONS D-2026-11-22-5)
-All four conditions on held-out, once, with the frozen prompt `harness_v2`. Same eval sampling for all: 1 greedy
-sample at T=0 + 5 at T=0.8 per function, `config/models.yaml`.
-- untuned + fewshot (+ tuned via its own config): `FORGE_FINAL_EVAL=1 bash scripts/run_baselines.sh`.
-  Without the flag the script refuses held-out.
-- teacher_ref: `FORGE_FINAL_EVAL=1 bash scripts/final_eval_teacher_ref.sh`. It first verifies the sealed
-  `data/405b/sealed/gen_teacher_ref.jsonl` against the SHA-256 recorded in DECISIONS.md on the 405B day, then gates it.
-- Final report: `FORGE_FINAL_EVAL=1 python -m forge.final_eval --out data/final_eval --cond teacher_ref <gen> <gate>
-  --cond untuned ... --cond fewshot ... --cond tuned ...`. It refuses unless all four conditions cover the 15
-  functions with the frozen prompt and all are gated with the same, current gate version (v3), and it records that
-  version in final_metrics.json.
-- Report per condition, with its own failure category "defines target/library symbol"
-  (`scripts/compare_runs.py`, included in `results.md` by run_baselines.sh).
-- Then gate every harness and build the report (see `docs/SERVER_DAY.md` and M7's `make test-eval`).
+## 6. Final eval — the ONLY held-out run, one command (DECISIONS D-2026-11-22-5, D-2026-11-23-1)
+All four conditions (teacher_ref, untuned, fewshot, tuned) on the 15 held-out functions, once: frozen prompt
+`harness_v2`, gate v3, eval sampling from `config/models.yaml` (1 greedy at T=0 + 5 at T=0.8 per function), and the
+fuzz campaign (3 × 5 min per passing harness, every condition on this one machine). Run it on the machine that will
+run the whole campaign.
+
+1. **Fill `config/student.tuned.yaml`:** `model_file` = the tuned GGUF from step 5 (or M6b step 5), `model_sha256` =
+   `sha256sum <that file>`. Both are `OPEN` until then and the script refuses while either is.
+2. **Check** (runs nothing, changes nothing, lists every reason it would refuse):
+   ```
+   FORGE_FINAL_EVAL=1 bash scripts/final_eval.sh --check
+   ```
+   It refuses without `FORGE_FINAL_EVAL=1`; while the tuned GGUF is OPEN, missing, or has the wrong SHA-256 (or is the
+   untuned file); without the 405B day's SEALED record for `data/405b/sealed/gen_teacher_ref.jsonl` in
+   `docs/DECISIONS.md`, or if that file's hash changed; if the prompt files differ from tag `harness_v2`; if the gate
+   isn't v3; if the held-out set isn't the frozen 15; with a campaign other than 3 × 300 s; with more than 4 workers.
+3. **Run** it detached (hours, mostly the campaign; it prints its own estimate). Resumable: if anything stops it,
+   run the same command again and finished work is skipped.
+   ```
+   systemd-run --user --unit=forge-final-eval --working-directory=$HOME/forge-mini --setenv=FORGE_FINAL_EVAL=1 \
+     -p StandardOutput=append:$HOME/forge-mini/runs/logs/final_eval.log \
+     -p StandardError=append:$HOME/forge-mini/runs/logs/final_eval.log -- bash scripts/final_eval.sh
+   tail -f runs/logs/final_eval.log
+   ```
+   What it runs, in order: untuned + fewshot (`scripts/run_baselines.sh`, `config/student.local.yaml`) → tuned (the
+   same script with `config/student.tuned.yaml`) → teacher_ref (`scripts/final_eval_teacher_ref.sh`: verify the
+   seal, then gate) → campaign (`forge.evaluate campaign` over every passing harness of all four conditions,
+   interleaved) → report (`forge.final_eval`, which refuses unless all four conditions cover the 15 functions with
+   the frozen prompt, are fully gated with gate v3, and the campaign is complete on one machine).
+4. **Results** in `data/final_eval/`: `results.md` (SPEC E6 table, failure stages per condition incl. "defines
+   target/library symbol", campaign table), `final_metrics.json` (gate/prompt/toolchain, models, campaign machine),
+   `review.md` (hand-review sheet, 10 per condition), `inputs.jsonl` (hashes of the models and the sealed file used).
+
+Rehearsed end to end on the 13 **dev** functions (2026-11-23): `bash scripts/final_eval.sh --dev` →
+`runs/final_eval_rehearsal/`, with the stand-in teacher_ref from `scripts/standin_data.sh` (sealed into its own
+rehearsal ledger), the 0.5B CPU-smoke adapter GGUF as "tuned" and a 1 × 10 s campaign. Plumbing only.
 The M8 v1/v2 held-out numbers are provisional development numbers.
-All conditions in the final fuzz campaign must run on the **same machine**.
 
 ## M6b. No GPU PC? Train on a free Colab or Kaggle T4 (`train/colab_train.ipynb`)
 Same QLoRA config and the same training code as step 4: the notebook embeds `train/qlora_config.yaml` and

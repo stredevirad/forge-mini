@@ -68,3 +68,70 @@ def test_same_sample_in_two_files_counted_once():
     g = [gen("s1", "a:f1"), gen("s1", "a:f1")]
     train, val, st = dataset.build(g, [gate("s1")], FNS)
     assert len(train) == 1 and st["gen"] == 1 and st["duplicate_sample_id"] == 1
+
+
+# ---------------------------------------------------------------- dataset report + thresholds (D-2026-11-23-3)
+FNS2 = FNS + [fn("b:k1", "train")]
+
+
+def _report_case(endpoint="405b"):
+    g = [dict(gen("s1", "a:f1"), endpoint=endpoint), dict(gen("s2", "a:f1", code=CODE + "// 2\n"), endpoint=endpoint),
+         dict(gen("s3", "a:f2"), endpoint=endpoint), dict(gen("s4", "a:f3", code=CODE + "// dev\n"), endpoint=endpoint),
+         dict(gen("s5", "b:k1", code=CODE + "// b\n", fns=FNS2), endpoint=endpoint),
+         dict(gen("s6", "h:g1", cond="teacher_ref"), endpoint=endpoint)]             # held-out: not in the report
+    q = [gate("s1"), gate("s2"), gate("s3", "fail"), gate("s4"), gate("s5", "fail")]
+    train, val, _ = dataset.build(g, q, FNS2)
+    return dataset.report(g, q, FNS2, train, val)
+
+
+def test_report_rows_functions_pass_rate_per_library():
+    rep = _report_case()
+    a, b, t = rep["libraries"]["a"], rep["libraries"]["b"], rep["total"]
+    assert (a["teacher_rows"], a["gated"], a["passed"], a["train_rows"], a["val_rows"]) == (4, 4, 3, 2, 1)
+    assert a["pass_rate"] == 0.75 and a["train_fns_covered"] == 1 and a["train_fns_available"] == 2
+    assert a["val_fns_covered"] == 1 and a["dev_fns_available"] == 1
+    assert (b["passed"], b["pass_rate"], b["train_fns_covered"]) == (0, 0.0, 0)
+    assert (rep["train"], rep["val"], t["train_fns_covered"], t["train_fns_available"]) == (2, 1, 1, 3)
+    assert rep["source"] == "real" and "h" not in rep["libraries"]
+    txt = dataset.format_report(rep)
+    assert "| a | 4 | 4 | 3 | 75.0% | 2 | 1 | 1 / 2 | 1 / 1 |" in txt and "train 1 / 3" in txt
+
+
+def test_thresholds_real_data_refused_while_open_or_below():
+    rep = _report_case()
+    fails, _ = dataset.check_thresholds(rep, {"min_train_rows": "OPEN", "min_functions_covered": "OPEN"})
+    assert fails and "still OPEN" in fails[0]
+    fails, _ = dataset.check_thresholds(rep, {"min_train_rows": 3, "min_functions_covered": 1})
+    assert fails == ["min_train_rows: 2 < 3"]
+    fails, status = dataset.check_thresholds(rep, {"min_train_rows": 2, "min_functions_covered": 1})
+    assert not fails and "min_train_rows 2 >= 2" in status
+
+
+def test_thresholds_plumbing_reported_only_and_mixed_refused():
+    rep = _report_case("local-llamacpp")
+    assert rep["source"] == "plumbing"
+    fails, status = dataset.check_thresholds(rep, {"min_train_rows": "OPEN", "min_functions_covered": "OPEN"})
+    assert not fails and "PLUMBING" in status
+    rep = dict(_report_case(), source="mixed", endpoints=["405b", "local-llamacpp"])
+    assert "mixed" in dataset.check_thresholds(rep, {"min_train_rows": 1, "min_functions_covered": 1})[0][0]
+
+
+def test_main_refuses_real_rows_while_open_and_writes_nothing(tmp_path, capsys):
+    g = [dict(gen("s1", "a:f1"), endpoint="405b")]
+    for name, rows in (("gen.jsonl", g), ("gate.jsonl", [gate("s1")]), ("fns.jsonl", FNS)):
+        (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "t.yaml").write_text("min_train_rows: OPEN\nmin_functions_covered: OPEN\n")
+    args = ["--gen", str(tmp_path / "gen.jsonl"), "--gate", str(tmp_path / "gate.jsonl"), "--functions",
+            str(tmp_path / "fns.jsonl"), "--out-dir", str(tmp_path / "out"), "--thresholds", str(tmp_path / "t.yaml")]
+    assert dataset.main(args) == 2 and not (tmp_path / "out").exists()
+    out = capsys.readouterr()
+    assert "Dataset report: teacher data" in out.out and "still OPEN" in out.err
+    (tmp_path / "t.yaml").write_text("min_train_rows: 1\nmin_functions_covered: 1\n")
+    assert dataset.main(args) == 0 and (tmp_path / "out" / "train.jsonl").exists()
+    assert json.loads((tmp_path / "out" / "stats.json").read_text())["source"] == "real"
+
+
+def test_repo_threshold_config_has_both_keys():
+    import yaml
+    cfg = yaml.safe_load((ROOT / "config" / "dataset.yaml").read_text())
+    assert {"min_train_rows", "min_functions_covered"} <= set(cfg)

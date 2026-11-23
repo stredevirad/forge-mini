@@ -10,6 +10,8 @@ One prepared script does the whole run: `scripts/405b_day.sh`. It's resumable, s
 - [ ] Laptop plugged in, sleep disabled (A2). No local model server running: `scripts/serve_local.sh stop`.
 - [ ] `make test` green on `main`; `data/functions.jsonl` present (`make inventory`).
 - [ ] Rehearsal already done: `scripts/405b_day.sh --dry-run` (uses the local stand-in; passed in M5).
+- [ ] Dataset thresholds decided: `min_train_rows` and `min_functions_covered` in `config/dataset.yaml` (OPEN;
+      suggestions in DECISIONS D-2026-11-23-3). `make dataset` refuses the 405B data while they're OPEN.
 
 ## On the day
 ```
@@ -34,6 +36,9 @@ What it does:
    `main`. The final eval refuses to gate the file unless the hash still matches.
 4. **Gate** the teacher file (resumable) → `gate_teacher.jsonl`.
 5. **Summary** per library → `summary_teacher.md`.
+6. **Backup** (`scripts/backup_405b.sh`): a tar.gz of `data/405b/` (sealed file included) plus its SHA-256 in
+   `~/forge-mini-backups/forge-mini-405b-<timestamp>.tar.gz{,.sha256}`, then a reminder to copy both off the laptop.
+   Every completed run writes a new timestamped pair; the latest one is the complete one.
 
 **Prompt:** the frozen eval/teacher prompt `harness_v2` (git tag `harness_v2`). The preflight refuses to run if the
 prompt or inventory code differs from that tag.
@@ -41,6 +46,13 @@ prompt or inventory code differs from that tag.
 If it stops (network, rate limit, laptop): rerun the same command. Generated and gated samples are skipped.
 
 ## After the day
-- Copy `data/405b/` somewhere safe (it's gitignored and the only copy of the teacher data).
-- `make dataset DATASET_RUNS="data/405b"` → `data/dataset/{train,val}.jsonl` + `stats.json`.
+- **Copy the backup off the laptop.** The script's last step printed the archive path, e.g.
+  `~/forge-mini-backups/forge-mini-405b-20261130-181502.tar.gz` and its `.sha256`. Copy **both** files to a USB drive,
+  another machine or cloud storage, then check the copy there: `sha256sum -c forge-mini-405b-<timestamp>.tar.gz.sha256`.
+  `data/405b/` is gitignored, so until then the teacher data exists only on this laptop. (Restore:
+  `tar -xzf <archive> -C ~/forge-mini/data`.)
+- `make dataset DATASET_RUNS="data/405b"` → prints the dataset report (rows, functions covered and gate pass rate per
+  library, train/val counts) → `data/dataset/{train,val}.jsonl` + `stats.json` + `report.json`. It refuses (writes
+  nothing) while `config/dataset.yaml` is OPEN or if the data falls below its thresholds. Run it while the 405B is
+  still available, so a shortfall can still be fixed with more teacher samples.
 - Then follow `docs/PC_HANDOFF.md` for training on the GPU PC.

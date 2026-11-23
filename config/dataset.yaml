@@ -1,0 +1,9 @@
+# Dataset acceptance thresholds for the REAL training data (405B teacher rows). Kirito 2026-11-23: OPEN until Kirito
+# decides them, before the 405B day. Suggested values and reasoning: docs/DECISIONS.md D-2026-11-23-3.
+# `make dataset` (forge.dataset) prints the dataset report on every build. Building from 405B teacher rows is REFUSED
+# while either value is OPEN, and refused below them once decided (nothing is written; data/dataset/ keeps the
+# previous build). Stand-in (plumbing) builds, where every row comes from the local stand-in endpoint, are labelled
+# PLUMBING and not held to these thresholds. A mix of stand-in and 405B rows is always refused.
+status: OPEN
+min_train_rows: OPEN          # rows in train.jsonl after gate + dedup (suggested 100)
+min_functions_covered: OPEN   # distinct TRAIN-split functions with >= 1 row in train.jsonl, of 108 (suggested 30)

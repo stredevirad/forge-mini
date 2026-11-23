@@ -639,3 +639,108 @@ The v1 results stay as they are (data/m8, git tag `harness_v1`, docs/results/m8_
   on host" (186 still listed). Containment held: 252 children, then EAGAIN. The check ran `pgrep` right after
   `sandbox_run` returned, while systemd was still tearing down the scope. It now waits up to 15 s and still fails if
   any process survives longer. No sandbox limit was changed.
+
+## 2026-11-23 Kirito: the final eval as one rehearsed command, dataset report + thresholds, 405B-day backup
+
+### D-2026-11-23-1 — `scripts/final_eval.sh`: the final eval is one resumable command
+- **Was:** manual steps in PC_HANDOFF §6 across run_baselines.sh, final_eval_teacher_ref.sh, `forge.evaluate campaign`,
+  compare_runs.py and `forge.final_eval`. Held-out runs only once, so a wrong hand-typed step can't be redone.
+- **Now:** `FORGE_FINAL_EVAL=1 bash scripts/final_eval.sh` → `data/final_eval/`. Order: preflight → untuned + fewshot
+  (run_baselines.sh, `config/student.local.yaml`, → `student/`) → tuned (run_baselines.sh, `config/student.tuned.yaml`,
+  → `tuned/`) → teacher_ref (final_eval_teacher_ref.sh: verify the seal, then gate, → `teacher_ref/`) → campaign
+  (`forge.evaluate campaign` over every passing harness of all four conditions, one process, one machine) → report
+  (`forge.final_eval` → `results.md`, `final_metrics.json`; `forge.report review` → `review.md`). Rerunning resumes
+  (generation and gating by sample_id, the campaign by (sample_id, run)). Eval sampling comes from config/models.yaml
+  via run_baselines.sh/forge.client, unchanged.
+- **Preflight, before anything runs, printing every failure at once** (`--check` runs only this):
+  `FORGE_FINAL_EVAL=1` (checked first, alone); prompt files equal tag harness_v2; gate version 3 (`EXPECT_GATE=3`, so
+  a future gate change has to be adopted by editing the script); held-out set = the frozen 15; untuned and tuned GGUFs
+  exist with their configured SHA-256; the tuned config's `model_file`/`model_sha256` are not OPEN, it isn't
+  `rehearsal_only`, its student is the G3 model, and it isn't the untuned file or model_id; the sealed teacher_ref
+  exists and verifies against its SEALED record in docs/DECISIONS.md (the ledger can't be overridden on held-out);
+  campaign exactly 3 × 300 s (SPEC E6); ≤ 4 gate/campaign workers (Rule 16); llama-server built; ≥ 5 GB free.
+  `inputs.jsonl` records these inputs (hashes, git HEAD, machine) on every start.
+- **`config/student.tuned.yaml`** (new, modelled on student.local.yaml): `model_file` and `model_sha256` OPEN.
+  `model_id: qwen2.5-coder-1.5b-instruct-forge-v1-q4_k_m` is my label (it goes into every tuned sample_id).
+- **`forge.final_eval`:** writes `results.md` (was `final_results.md`): E6 table with a campaign column, models per
+  condition, failure stages incl. "defines target/library symbol", and a campaign table. `--campaign` refuses unless
+  every passing harness of every condition has exactly R runs of S seconds, all with one `machine_id`; on held-out
+  R × S must be 3 × 300. `--split dev` is the rehearsal: no FORGE_FINAL_EVAL, refuses non-dev rows, and the table is
+  labelled "REHEARSAL … plumbing only, NOT results".
+- **Campaign order (my change; no campaign has run for real, so nothing changes retroactively):** tasks are
+  interleaved: every first run before any second run, and within a run ordered by sample_id (a hash) instead of by
+  condition. Before, one condition's harnesses all ran before the next condition's, so a machine that slows down over
+  hours (heat, background load) would have favoured whichever condition came first.
+- **run_baselines.sh:** refuses a config whose `model_file`/`model_sha256` is OPEN; a `rehearsal_only: true` config is
+  refused on held-out (and may use a non-G3 student on dev); the per-run table label shows the config's model_id
+  (was hard-coded "Qwen2.5-Coder-1.5B-Instruct").
+- **final_eval_teacher_ref.sh `--dev`** (rehearsal only): no FORGE_FINAL_EVAL; the seal is checked against
+  `SEAL_LEDGER` instead of DECISIONS.md, and every row must be a dev function, so a private ledger can never be used
+  for held-out data. The held-out path is unchanged.
+- **Rehearsal (`--dev`) inputs — my choices:**
+  - teacher_ref = the stand-in teacher (config/teacher.local.yaml, the same model standin_data.sh uses) run with
+    condition `teacher_ref` and the eval sampling on the 13 dev functions (78 rows). `scripts/standin_data.sh` now also
+    writes this file (`runs/standin_teacher_ref_harness_v2/gen_teacher_ref.jsonl`) and seals it into a rehearsal ledger
+    next to it (`SEALED.md`), as 405b_day.sh does with the real file and DECISIONS.md. Its older outputs are condition
+    `teacher` with 4 × T=0.8 and no greedy sample, which final_eval correctly refuses as teacher_ref.
+  - tuned = the existing 0.5B CPU-smoke adapter GGUF from M6 (`runs/export/qwen2.5-coder-0.5b-smoke-lora-q4_k_m.gguf`,
+    SHA-256 6ae17597…), via `config/student.tuned.rehearsal.yaml` (`rehearsal_only: true`). Not retrained: that adapter
+    was trained on the harness_v1 stand-in data, which doesn't matter for plumbing, and retraining would overwrite it.
+  - campaign 1 × 10 s; output `runs/final_eval_rehearsal/`.
+- Tests (tests/eval/test_final_eval.py, test_final_eval_sh.py) run the shell script with `--check` only, so a test can
+  never start a held-out run.
+
+### D-2026-11-23-2 — rehearsal of the final eval on the 13 dev functions: PASS (plumbing only)
+- `scripts/standin_data.sh` (unit forge-standin-ref, 08:48–09:00): stand-in teacher_ref on dev, 78/78 rows, sealed
+  into `runs/standin_teacher_ref_harness_v2/SEALED.md` (sha256 5c71ef90…). The train/dev stand-in outputs were
+  already complete and were skipped.
+- `bash scripts/final_eval.sh --dev` (unit forge-final-eval-rehearsal, 09:00:38–09:38:17, exit 0) →
+  `runs/final_eval_rehearsal/`: preflight OK → untuned 78 + fewshot 78 generated (1.5B student, ~13 + ~15 min) and
+  gated → tuned 78 (0.5B smoke GGUF, 5 min) gated → teacher_ref seal verified, then 78 gated. 312 harnesses, all
+  gate v3, 0 infra errors → campaign: 35 passing harnesses × 1 × 10 s on one machine (laptop-125h), 3.5 min →
+  `results.md`, `final_metrics.json`, `review.md`.
+- Plumbing numbers (stand-ins; they mean nothing): greedy 2/13 in every condition; functions with ≥ 1 pass: untuned 3,
+  fewshot 5, tuned 3, teacher_ref 4.
+- Rerunning the same command took 13.5 s: every step skipped (0 generated, 0 gated, 35/35 campaign runs done) and the
+  output files were byte-identical.
+- `405b_day.sh --dry-run` with the new backup step: rc 0, wrote
+  `runs/405b_dryrun_backups/forge-mini-405b_dryrun-20261123-093935.tar.gz` + `.sha256`.
+- Held-out refusals today (the real command, not --check): without `FORGE_FINAL_EVAL=1` → rc 2; with it → rc 2,
+  listing "tuned model_file and model_sha256 still OPEN", "no SEALED record … in docs/DECISIONS.md" and "sealed file
+  missing"; `data/final_eval/` not created. With a filled tuned config and an unsealed file (`--check`) → rc 2 with
+  only the SEALED-record reason.
+- Estimate for the real held-out run on this laptop: generation ~45–50 min (3 × 90 requests), gating ~5 min, campaign
+  about 7.5 min per passing harness with 2 workers (3 × 5 min each), e.g. ~5 h for 40 passing harnesses.
+  `CAMPAIGN_JOBS=4` (Rule 16 maximum with no model server) would halve it.
+
+### D-2026-11-23-3 — dataset report; minimum dataset size OPEN (Kirito decides before the 405B day)
+- `forge.dataset` (`make dataset`) prints a report after every build: per library the teacher rows, gated, passed,
+  gate pass rate (before dedup), rows kept in train/val, and functions covered vs available (train and dev), plus
+  totals and the train/val counts. Also written to `data/dataset/report.json`; `stats.json` gains `source`.
+- `config/dataset.yaml`: `min_train_rows: OPEN`, `min_functions_covered: OPEN` (distinct train-split functions with
+  ≥ 1 row in train.jsonl). A build from real teacher rows is refused while either is OPEN, or below them once
+  decided; nothing is written then, so `data/dataset/` keeps the previous build.
+- **My reading (Kirito may override):** the thresholds are for the real 405B data. A build whose rows all come from the
+  local stand-in endpoint (`local-llamacpp`) is labelled PLUMBING and not held to them, because the stand-in data
+  (10 train rows) would fail any sensible minimum and break the laptop plumbing (`make dataset` default,
+  train-smoke, the notebook test). Any other endpoint counts as real (fail-safe). Mixing stand-in and real rows is
+  always refused. So today `make dataset DATASET_RUNS=data/405b` refuses, and plain `make dataset` (stand-in) builds.
+- **Suggested values (not set; OPEN):**
+  - `min_train_rows: 100`. With effective batch 16 (4 × grad_accum 4) and 3 epochs, 100 rows give about 19
+    optimiser steps. Fewer than that, and "tuned ≈ untuned" would only show the adapter barely trained, not that the
+    method failed. 100 is 23% of the 432-row maximum (108 train functions × 4 samples), so it needs roughly a 25%
+    gate pass rate after dedup. For scale, the 1.5B stand-in passed 10.6% (17/160) with the same prompt.
+  - `min_functions_covered: 30` of 108 train functions (28%). The claim is about libraries the student never saw;
+    rows piled onto a few APIs teach templates for those APIs, not harness writing. The stand-in reached 10.
+  - Optional, not added: at least one covered function in each of the 6 training libraries.
+  - Both are floors for "worth training", not targets. Check them right after the run while the 405B is still
+    available: a top-up would be more samples for uncovered functions (`forge.client --samples K` resumes past the
+    first 4, no frozen file changes), which needs your OK.
+
+### D-2026-11-23-4 — 405B-day backup
+- `scripts/405b_day.sh` ends with `scripts/backup_405b.sh`: `~/forge-mini-backups/forge-mini-405b-<timestamp>.tar.gz`
+  of `data/405b/` (sealed file included; it's only copied, not opened) plus `<archive>.sha256`. The archive is read
+  back (`tar -tzf`) and the checksum verified before the reminder to copy both off the laptop is printed. Each
+  completed run writes a new timestamped pair; nothing is overwritten or removed. A dry run backs up
+  `runs/405b_dryrun` into `runs/405b_dryrun_backups/` instead. `FORGE_BACKUP_DIR` overrides the destination.
+- docs/SERVER_DAY.md: new step 6, and "After the day" starts with copying the backup off the laptop and checking it.

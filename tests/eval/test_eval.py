@@ -213,3 +213,16 @@ def test_final_eval_defines_category(monkeypatch):
     assert cr.stage(nh, row("```c\nvoid lib_other(void) {\n}\n```")) == cr.DEFINES              # another lib symbol
     assert cr.stage(nh, row("```c\nint main(void) {\n if (tgt(1)) {\n }\n}\n```")) == "no harness"   # only calls it
     assert cr.STAGES[0] == cr.DEFINES
+
+
+def test_campaign_interleaves_conditions(tmp_path, monkeypatch):
+    """D-2026-11-23-1: every first run before any second run; within a run ordered by sample_id, not by condition."""
+    calls = []
+    monkeypatch.setattr(evaluate, "_campaign_one",
+                        lambda g, q, run_idx, s, cfg: calls.append((run_idx, g["sample_id"])) or
+                        {"ok": True, "final_cov": 1, "execs": 1, "crashed": False, "artifacts": 0})
+    gen = [{"sample_id": sid, "fn_id": "cjson:cJSON_Parse", "condition": c, "harness_code": "x"}
+           for c, sid in (("untuned", "c1"), ("untuned", "a1"), ("tuned", "b1"), ("tuned", "d1"))]
+    gate = [{"sample_id": g["sample_id"], "verdict": "pass"} for g in gen]
+    evaluate.campaign(gen, gate, tmp_path / "c.jsonl", runs=2, seconds=1, jobs=1)
+    assert calls == [(0, "a1"), (0, "b1"), (0, "c1"), (0, "d1"), (1, "a1"), (1, "b1"), (1, "c1"), (1, "d1")]
